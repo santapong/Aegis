@@ -32,10 +32,10 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(
             ref={ref}
             id={selectId}
             className={cn(
-              "flex h-9 w-full rounded-lg border bg-muted/50 px-3.5 py-2 text-sm transition-colors appearance-none pr-8",
+              "flex h-9 w-full rounded-xl border bg-muted/50 px-3.5 py-2 text-sm text-foreground transition-colors appearance-none pr-9",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-transparent",
               "disabled:cursor-not-allowed disabled:opacity-50",
-              error ? "border-destructive" : "border-input hover:border-muted-foreground/30",
+              error ? "border-destructive" : "border-input hover:border-muted-foreground/40",
               className
             )}
             {...props}

@@ -296,13 +296,22 @@ export function ConfigEditorDrawer({
           className="px-6 py-4 border-b"
           style={{ borderColor: "var(--pane-edge)" }}
         >
-          <div className="flex items-center gap-2 pr-8">
-            <FileCode2 size={18} style={{ color: "var(--accent)" }} />
+          <div className="flex items-center gap-2.5 pr-8">
+            <span
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+              style={{
+                background: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+              aria-hidden="true"
+            >
+              <FileCode2 size={16} />
+            </span>
             <SheetTitle style={{ color: "var(--fg)" }}>
               Config Editor
             </SheetTitle>
             {activeSlug && (
-              <Badge variant="outline" className="font-mono text-[10px]">
+              <Badge variant="outline" className="text-[11px] font-medium">
                 {activeSlug}
               </Badge>
             )}
@@ -313,9 +322,9 @@ export function ConfigEditorDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {isLoading && activeSlug ? (
-            <p className="font-mono text-xs" style={{ color: "var(--dim)" }}>
+            <p className="font-sans text-xs" style={{ color: "var(--dim)" }}>
               Loading view configuration…
             </p>
           ) : (
@@ -326,13 +335,14 @@ export function ConfigEditorDrawer({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="My Money View"
+                  className="rounded-xl"
                 />
                 <Input
                   label="Slug (for Create New View)"
                   value={newSlug}
                   onChange={(e) => setNewSlug(e.target.value)}
                   placeholder="my-money-view"
-                  className="font-mono text-xs"
+                  className="rounded-xl text-sm"
                 />
               </div>
 
@@ -342,8 +352,9 @@ export function ConfigEditorDrawer({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="What this workspace tracks"
+                  className="rounded-xl"
                 />
-                <label className="flex items-center gap-2 h-9 px-3 rounded-lg border text-xs cursor-pointer select-none"
+                <label className="flex items-center gap-2 h-9 px-3.5 rounded-xl border text-xs font-medium cursor-pointer select-none"
                   style={{
                     borderColor: "var(--pane-edge)",
                     background: "var(--pane-2)",
@@ -363,7 +374,7 @@ export function ConfigEditorDrawer({
               {/* Format Switcher + Status */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
-                  className="inline-flex rounded-lg p-1 border"
+                  className="inline-flex rounded-xl p-1 border"
                   style={{
                     background: "var(--pane-2)",
                     borderColor: "var(--pane-edge)",
@@ -377,7 +388,7 @@ export function ConfigEditorDrawer({
                         type="button"
                         disabled={switchingFormat}
                         onClick={() => handleSwitchFormat(fmt)}
-                        className="px-3 py-1 rounded-md font-mono text-xs uppercase transition-colors"
+                        className="px-3 py-1 rounded-lg font-sans text-xs font-medium uppercase transition-all"
                         style={{
                           background: active ? "var(--pane)" : "transparent",
                           color: active ? "var(--accent)" : "var(--dim)",
@@ -399,7 +410,7 @@ export function ConfigEditorDrawer({
                         <CheckCircle2 size={12} /> Valid {format.toUpperCase()}
                       </Badge>
                     ) : (
-                      <Badge variant="danger" className="gap-1">
+                      <Badge variant="danger" className="gap-1 tabular-nums">
                         <XCircle size={12} /> {validation.errors.length} error
                         {validation.errors.length === 1 ? "" : "s"}
                       </Badge>
@@ -416,12 +427,12 @@ export function ConfigEditorDrawer({
                   if (validation) setValidation(null);
                 }}
                 spellCheck={false}
-                className="font-mono text-xs min-h-[320px] leading-relaxed"
+                className="font-mono text-xs min-h-[320px] leading-relaxed rounded-xl"
               />
 
               {actionError && (
                 <div
-                  className="rounded-lg border p-3 text-xs font-mono"
+                  className="rounded-xl border p-3.5 text-xs font-sans leading-relaxed"
                   style={{
                     borderColor: "var(--bad)",
                     background:
@@ -435,7 +446,7 @@ export function ConfigEditorDrawer({
 
               {validation && !validation.valid && validation.errors.length > 0 && (
                 <div
-                  className="rounded-lg border p-3 space-y-1.5"
+                  className="rounded-xl border p-3.5 space-y-2"
                   style={{
                     borderColor: "var(--bad)",
                     background:
@@ -443,15 +454,21 @@ export function ConfigEditorDrawer({
                   }}
                 >
                   <div
-                    className="font-mono text-[11px] font-semibold uppercase"
+                    className="font-sans text-xs font-semibold"
                     style={{ color: "var(--bad)" }}
                   >
                     Schema validation errors
                   </div>
-                  <ul className="space-y-1 font-mono text-xs">
+                  <ul className="space-y-1.5 font-sans text-xs">
                     {validation.errors.map((err, idx) => (
                       <li key={idx} style={{ color: "var(--fg)" }}>
-                        <span style={{ color: "var(--bad)" }}>{err.loc}:</span>{" "}
+                        <code
+                          className="font-mono text-[11px] font-medium"
+                          style={{ color: "var(--bad)" }}
+                        >
+                          {err.loc}
+                        </code>
+                        {": "}
                         {err.message}
                       </li>
                     ))}
@@ -475,6 +492,7 @@ export function ConfigEditorDrawer({
               type="button"
               size="sm"
               variant="outline"
+              className="rounded-xl"
               onClick={handleValidate}
               loading={validating}
               icon={<ShieldCheck size={14} />}
@@ -485,6 +503,7 @@ export function ConfigEditorDrawer({
               type="button"
               size="sm"
               variant="ghost"
+              className="rounded-xl"
               onClick={() => handleDownload("yaml")}
               loading={downloading === "yaml"}
               icon={<Download size={14} />}
@@ -495,6 +514,7 @@ export function ConfigEditorDrawer({
               type="button"
               size="sm"
               variant="ghost"
+              className="rounded-xl"
               onClick={() => handleDownload("json")}
               loading={downloading === "json"}
               icon={<Download size={14} />}
@@ -508,6 +528,7 @@ export function ConfigEditorDrawer({
               type="button"
               size="sm"
               variant="outline"
+              className="rounded-xl"
               onClick={handleCreateNew}
               loading={creating}
               icon={<Plus size={14} />}
@@ -518,6 +539,7 @@ export function ConfigEditorDrawer({
               <Button
                 type="button"
                 size="sm"
+                className="rounded-xl"
                 onClick={handleSaveView}
                 loading={saving}
                 icon={<Save size={14} />}

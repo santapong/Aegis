@@ -17,15 +17,23 @@ import {
   YAxis,
 } from "recharts";
 import {
+  Activity,
   AlertCircle,
+  AreaChart as AreaChartIcon,
   ArrowDownRight,
   ArrowUpRight,
+  BarChart3,
   Calendar,
+  GanttChartSquare,
+  List,
   Minus,
+  PieChart as PieChartIcon,
   Sparkles,
+  Target,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { CodeChip } from "@/components/shell/code-chip";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { RenderedWidget, WidgetType } from "@/types/money-view";
 
@@ -37,16 +45,16 @@ const CHART_COLORS = [
   "var(--chart-5)",
 ];
 
-const WIDGET_CODE: Record<WidgetType, string> = {
-  kpi_card: "KPI",
-  bar_chart: "BAR",
-  line_area_chart: "TRD",
-  donut_chart: "DNT",
-  budget_progress: "BDG",
-  goal_tracker: "GOL",
-  gantt_timeline: "GNT",
-  transactions_table: "TXN",
-  ai_summary: "AI",
+const WIDGET_ICON: Record<WidgetType, LucideIcon> = {
+  kpi_card: Activity,
+  bar_chart: BarChart3,
+  line_area_chart: AreaChartIcon,
+  donut_chart: PieChartIcon,
+  budget_progress: Wallet,
+  goal_tracker: Target,
+  gantt_timeline: GanttChartSquare,
+  transactions_table: List,
+  ai_summary: Sparkles,
 };
 
 const BASIS_STYLES: Record<
@@ -56,7 +64,7 @@ const BASIS_STYLES: Record<
   actual: {
     bg: "color-mix(in oklab, var(--ok) 12%, transparent)",
     color: "var(--ok)",
-    border: "color-mix(in oklab, var(--ok) 30%, transparent)",
+    border: "color-mix(in oklab, var(--ok) 28%, transparent)",
   },
   planned: {
     bg: "var(--pane-2)",
@@ -66,7 +74,7 @@ const BASIS_STYLES: Record<
   forecast: {
     bg: "color-mix(in oklab, var(--warn) 14%, transparent)",
     color: "var(--warn)",
-    border: "color-mix(in oklab, var(--warn) 32%, transparent)",
+    border: "color-mix(in oklab, var(--warn) 30%, transparent)",
   },
   mixed: {
     bg: "var(--accent-soft)",
@@ -78,11 +86,26 @@ const BASIS_STYLES: Record<
 const TOOLTIP_STYLE: CSSProperties = {
   background: "var(--pane)",
   border: "1px solid var(--pane-edge)",
-  borderRadius: "8px",
+  borderRadius: "12px",
+  boxShadow: "0 10px 28px -8px color-mix(in oklab, var(--fg) 14%, transparent)",
   color: "var(--fg)",
-  fontFamily: "var(--font-mono)",
-  fontSize: "11px",
-  padding: "8px 12px",
+  fontFamily: "var(--font-ui)",
+  fontVariantNumeric: "tabular-nums",
+  fontSize: "12px",
+  padding: "10px 14px",
+};
+
+const AXIS_TICK_STYLE = {
+  fontSize: 11,
+  fill: "var(--dim)",
+  fontFamily: "var(--font-ui)",
+};
+
+const LEGEND_STYLE: CSSProperties = {
+  paddingTop: "12px",
+  fontSize: "12px",
+  fontFamily: "var(--font-ui)",
+  color: "var(--fg-2)",
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -139,7 +162,7 @@ function formatTooltipValue(
 function EmptyWidgetBody({ message = "No records in this scope yet." }: { message?: string }) {
   return (
     <div
-      className="flex items-center justify-center rounded-lg border border-dashed py-10 px-4 text-center font-mono text-xs"
+      className="flex items-center justify-center rounded-xl border border-dashed py-10 px-4 text-center font-sans text-xs"
       style={{
         borderColor: "var(--pane-edge)",
         background: "var(--pane-2)",
@@ -211,41 +234,37 @@ function KpiCardBody({ widget }: { widget: RenderedWidget }) {
       : "—");
 
   return (
-    <div className="flex flex-col justify-between gap-3 py-1">
-      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+    <div className="flex flex-col justify-between gap-4 py-2">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div
-          className="aegis-display tabular-nums tracking-tight"
-          style={{
-            fontSize: "clamp(26px, 2.5vw, 36px)",
-            lineHeight: 1.1,
-            color: "var(--fg)",
-          }}
+          className="text-3xl font-semibold tracking-tight tabular-nums leading-none"
+          style={{ color: "var(--fg)" }}
         >
           {displayValue}
         </div>
         {deltaPct !== null ? (
           <span
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-sans text-xs font-medium tabular-nums"
             style={{
               background: isGoodDelta
-                ? "color-mix(in oklab, var(--ok) 12%, transparent)"
-                : "color-mix(in oklab, var(--warn) 14%, transparent)",
+                ? "color-mix(in oklab, var(--ok) 14%, transparent)"
+                : "color-mix(in oklab, var(--warn) 16%, transparent)",
               color: isGoodDelta ? "var(--ok)" : "var(--warn)",
             }}
           >
             {deltaPositive ? (
-              <ArrowUpRight size={12} />
+              <ArrowUpRight size={13} />
             ) : deltaNegative ? (
-              <ArrowDownRight size={12} />
+              <ArrowDownRight size={13} />
             ) : (
-              <Minus size={12} />
+              <Minus size={13} />
             )}
             {deltaPositive ? "+" : ""}
             {deltaPct.toFixed(1)}%
           </span>
         ) : deltaRaw !== null ? (
           <span
-            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-sans text-xs font-medium tabular-nums"
             style={{
               background: "var(--pane-2)",
               color: "var(--fg-2)",
@@ -260,20 +279,24 @@ function KpiCardBody({ widget }: { widget: RenderedWidget }) {
       </div>
 
       <div
-        className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]"
+        className="flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs tabular-nums"
         style={{ color: "var(--dim)" }}
       >
         {previous !== null && (
           <span>
-            prev{" "}
-            <b style={{ color: "var(--fg-2)" }}>
+            Previous:{" "}
+            <span className="font-medium tabular-nums" style={{ color: "var(--fg-2)" }}>
               {isPercent
                 ? `${previous.toFixed(1)}%`
                 : formatCurrency(previous, widget.currency)}
-            </b>
+            </span>
           </span>
         )}
-        {count !== null && <span>{count} entries</span>}
+        {count !== null && (
+          <span>
+            {count.toLocaleString()} {count === 1 ? "entry" : "entries"}
+          </span>
+        )}
         {subtext && <span>{subtext}</span>}
       </div>
     </div>
@@ -369,20 +392,26 @@ function BarChartBody({ widget }: { widget: RenderedWidget }) {
   return (
     <div className="chart-responsive">
       <ResponsiveContainer width="100%" height={240}>
-        <BarChart data={normalized} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart
+          data={normalized}
+          margin={{ top: 10, right: 8, left: 0, bottom: 2 }}
+          barCategoryGap="24%"
+        >
           <CartesianGrid
             stroke="var(--pane-edge)"
-            strokeDasharray="3 3"
+            strokeOpacity={0.75}
+            strokeDasharray="4 4"
             vertical={false}
           />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 11, fill: "var(--dim)" }}
+            tick={AXIS_TICK_STYLE}
             tickLine={false}
             axisLine={false}
+            dy={6}
           />
           <YAxis
-            tick={{ fontSize: 11, fill: "var(--dim)" }}
+            tick={AXIS_TICK_STYLE}
             tickFormatter={(v: number) => formatCompactAxis(v, widget.currency)}
             tickLine={false}
             axisLine={false}
@@ -391,24 +420,36 @@ function BarChartBody({ widget }: { widget: RenderedWidget }) {
           <Tooltip
             formatter={(v) => formatTooltipValue(v, widget.currency)}
             contentStyle={TOOLTIP_STYLE}
-            cursor={{ fill: "var(--pane-2)", opacity: 0.6 }}
+            itemStyle={{ color: "var(--fg)", fontVariantNumeric: "tabular-nums" }}
+            labelStyle={{ color: "var(--dim)", fontWeight: 600, marginBottom: 4 }}
+            cursor={{ fill: "var(--pane-2)", opacity: 0.65 }}
           />
           {barKeys ? (
             <>
-              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <Legend
+                wrapperStyle={LEGEND_STYLE}
+                iconType="circle"
+                iconSize={8}
+              />
               {barKeys.map((series) => (
                 <Bar
                   key={series.key}
                   dataKey={series.key}
                   name={series.name}
                   fill={series.color}
-                  radius={[4, 4, 0, 0]}
+                  radius={[8, 8, 0, 0]}
+                  maxBarSize={42}
                   isAnimationActive={false}
                 />
               ))}
             </>
           ) : (
-            <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            <Bar
+              dataKey="value"
+              radius={[8, 8, 0, 0]}
+              maxBarSize={44}
+              isAnimationActive={false}
+            >
               {normalized.map((entry, idx) => (
                 <Cell
                   key={`${entry.label}-${idx}`}
@@ -507,15 +548,15 @@ function LineAreaChartBody({ widget }: { widget: RenderedWidget }) {
   const safeId = widget.id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {assumptions && (
-        <p className="font-mono text-[11px]" style={{ color: "var(--dim)" }}>
+        <p className="font-sans text-xs" style={{ color: "var(--dim)" }}>
           {assumptions}
         </p>
       )}
       <div className="chart-responsive">
         <ResponsiveContainer width="100%" height={240}>
-          <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <AreaChart data={chartData} margin={{ top: 10, right: 8, left: 0, bottom: 2 }}>
             <defs>
               {seriesKeys.map((key, idx) => {
                 const color =
@@ -529,25 +570,27 @@ function LineAreaChartBody({ widget }: { widget: RenderedWidget }) {
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="5%" stopColor={color} stopOpacity={0.22} />
-                    <stop offset="95%" stopColor={color} stopOpacity={0} />
+                    <stop offset="0%" stopColor={color} stopOpacity={0.24} />
+                    <stop offset="95%" stopColor={color} stopOpacity={0.01} />
                   </linearGradient>
                 );
               })}
             </defs>
             <CartesianGrid
               stroke="var(--pane-edge)"
-              strokeDasharray="3 3"
+              strokeOpacity={0.75}
+              strokeDasharray="4 4"
               vertical={false}
             />
             <XAxis
               dataKey="xLabel"
-              tick={{ fontSize: 11, fill: "var(--dim)" }}
+              tick={AXIS_TICK_STYLE}
               tickLine={false}
               axisLine={false}
+              dy={6}
             />
             <YAxis
-              tick={{ fontSize: 11, fill: "var(--dim)" }}
+              tick={AXIS_TICK_STYLE}
               tickFormatter={(v: number) => formatCompactAxis(v, widget.currency)}
               tickLine={false}
               axisLine={false}
@@ -556,9 +599,17 @@ function LineAreaChartBody({ widget }: { widget: RenderedWidget }) {
             <Tooltip
               formatter={(v) => formatTooltipValue(v, widget.currency)}
               contentStyle={TOOLTIP_STYLE}
-              cursor={{ stroke: "var(--pane-edge)", strokeDasharray: "3 3" }}
+              itemStyle={{ color: "var(--fg)", fontVariantNumeric: "tabular-nums" }}
+              labelStyle={{ color: "var(--dim)", fontWeight: 600, marginBottom: 4 }}
+              cursor={{ stroke: "var(--pane-edge-2)", strokeDasharray: "4 4" }}
             />
-            {seriesKeys.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}
+            {seriesKeys.length > 1 && (
+              <Legend
+                wrapperStyle={LEGEND_STYLE}
+                iconType="circle"
+                iconSize={8}
+              />
+            )}
             {seriesKeys.map((key, idx) => {
               const meta = SERIES_META[key];
               const color = meta?.color ?? CHART_COLORS[idx % CHART_COLORS.length];
@@ -571,9 +622,11 @@ function LineAreaChartBody({ widget }: { widget: RenderedWidget }) {
                   name={label}
                   stroke={color}
                   fill={`url(#grad-${safeId}-${key})`}
-                  strokeWidth={2}
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   dot={false}
-                  activeDot={{ r: 4, fill: color }}
+                  activeDot={{ r: 4, fill: color, stroke: "var(--pane)", strokeWidth: 2 }}
                   isAnimationActive={false}
                 />
               );
@@ -643,18 +696,19 @@ function DonutChartBody({ widget }: { widget: RenderedWidget }) {
             <Tooltip
               formatter={(v) => formatTooltipValue(v, widget.currency)}
               contentStyle={TOOLTIP_STYLE}
+              itemStyle={{ color: "var(--fg)", fontVariantNumeric: "tabular-nums" }}
             />
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+      <div className="space-y-2.5 max-h-[210px] overflow-y-auto pr-1">
         {slices.map((slice, idx) => {
           const share =
             slice.pct ?? (total > 0 ? (slice.value / total) * 100 : 0);
           return (
             <div
               key={`${slice.label}-${idx}`}
-              className="flex items-center justify-between gap-3 text-xs"
+              className="flex items-center justify-between gap-3 font-sans text-xs"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
@@ -662,18 +716,18 @@ function DonutChartBody({ widget }: { widget: RenderedWidget }) {
                   style={{ background: slice.color }}
                 />
                 <span
-                  className="truncate capitalize"
+                  className="truncate capitalize font-medium"
                   style={{ color: "var(--fg)" }}
                 >
                   {slice.label}
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
-                <span style={{ color: "var(--fg-2)" }}>
+              <div className="flex items-center gap-2.5 shrink-0 font-sans tabular-nums">
+                <span className="font-medium" style={{ color: "var(--fg-2)" }}>
                   {formatCurrency(slice.value, widget.currency)}
                 </span>
                 <span
-                  className="w-11 text-right"
+                  className="w-10 text-right"
                   style={{ color: "var(--dim)" }}
                 >
                   {share.toFixed(0)}%
@@ -683,11 +737,11 @@ function DonutChartBody({ widget }: { widget: RenderedWidget }) {
           );
         })}
         <div
-          className="flex items-center justify-between pt-2 mt-1 border-t font-mono text-[11px]"
+          className="flex items-center justify-between pt-2.5 mt-1 border-t font-sans text-xs"
           style={{ borderColor: "var(--pane-edge)", color: "var(--dim)" }}
         >
           <span>Total</span>
-          <span className="tabular-nums" style={{ color: "var(--fg)" }}>
+          <span className="font-semibold tabular-nums" style={{ color: "var(--fg)" }}>
             {formatCurrency(total, widget.currency)}
           </span>
         </div>
@@ -748,7 +802,7 @@ function BudgetProgressBody({ widget }: { widget: RenderedWidget }) {
 
         return (
           <div key={`${name}-${idx}`} className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-2 text-xs">
+            <div className="flex items-baseline justify-between gap-2 font-sans text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className="font-medium capitalize truncate"
@@ -758,7 +812,7 @@ function BudgetProgressBody({ widget }: { widget: RenderedWidget }) {
                 </span>
                 {targetPct !== null && (
                   <span
-                    className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+                    className="rounded-full px-2 py-0.5 font-sans text-[11px] tabular-nums"
                     style={{
                       background: "var(--pane-2)",
                       color: "var(--dim)",
@@ -768,7 +822,7 @@ function BudgetProgressBody({ widget }: { widget: RenderedWidget }) {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
+              <div className="flex items-center gap-2 font-sans text-xs tabular-nums shrink-0">
                 {spent !== null && limit !== null ? (
                   <span style={{ color: "var(--fg-2)" }}>
                     {formatCurrency(spent, widget.currency)} /{" "}
@@ -780,6 +834,7 @@ function BudgetProgressBody({ widget }: { widget: RenderedWidget }) {
                   </span>
                 ) : null}
                 <span
+                  className="font-medium"
                   style={{
                     color: overBudget ? "var(--bad)" : "var(--dim)",
                   }}
@@ -866,7 +921,7 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
     return (
       <div
         key={`${kind}-${asStr(row.id) ?? name}-${idx}`}
-        className="rounded-lg border p-3 space-y-2"
+        className="rounded-xl border p-3.5 space-y-2.5"
         style={{
           borderColor: "var(--pane-edge)",
           background: "var(--pane-2)",
@@ -886,12 +941,12 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
               minPayment !== null ||
               status) && (
               <div
-                className="flex flex-wrap items-center gap-2 mt-0.5 font-mono text-[10px]"
+                className="flex flex-wrap items-center gap-2 mt-1 font-sans text-xs tabular-nums"
                 style={{ color: "var(--dim)" }}
               >
                 {deadline && (
                   <span className="inline-flex items-center gap-1">
-                    <Calendar size={10} /> {deadline}
+                    <Calendar size={11} /> {deadline}
                   </span>
                 )}
                 {monthsLeft !== null && <span>{monthsLeft} mo runway</span>}
@@ -899,12 +954,16 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
                 {minPayment !== null && (
                   <span>min {formatCurrency(minPayment, widget.currency)}</span>
                 )}
-                {status && <span className="uppercase">{status}</span>}
+                {status && (
+                  <span className="capitalize">
+                    {status.replace(/_/g, " ")}
+                  </span>
+                )}
               </div>
             )}
           </div>
           <span
-            className="font-mono text-xs font-medium tabular-nums shrink-0"
+            className="font-sans text-xs font-semibold tabular-nums shrink-0"
             style={{ color: barColor }}
           >
             {pct.toFixed(0)}%
@@ -925,19 +984,19 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
         </div>
 
         <div
-          className="flex items-center justify-between font-mono text-[11px] tabular-nums"
+          className="flex items-center justify-between font-sans text-xs tabular-nums"
           style={{ color: "var(--dim)" }}
         >
           {isDebt && balance !== null ? (
             <>
-              <span style={{ color: "var(--fg-2)" }}>
+              <span className="font-medium" style={{ color: "var(--fg-2)" }}>
                 {formatCurrency(balance, widget.currency)} left
               </span>
               <span>of {formatCurrency(target, widget.currency)}</span>
             </>
           ) : (
             <>
-              <span style={{ color: "var(--fg-2)" }}>
+              <span className="font-medium" style={{ color: "var(--fg-2)" }}>
                 {formatCurrency(current, widget.currency)}
               </span>
               <span>target {formatCurrency(target, widget.currency)}</span>
@@ -964,7 +1023,7 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
         <div className="space-y-2.5">
           {showSectionLabels && (
             <div
-              className="font-mono text-[10px] uppercase tracking-wider"
+              className="font-sans text-xs font-semibold"
               style={{ color: "var(--dim)" }}
             >
               Savings Goals
@@ -977,7 +1036,7 @@ function GoalTrackerBody({ widget }: { widget: RenderedWidget }) {
         <div className="space-y-2.5">
           {showSectionLabels && (
             <div
-              className="font-mono text-[10px] uppercase tracking-wider"
+              className="font-sans text-xs font-semibold"
               style={{ color: "var(--dim)" }}
             >
               Debt Paydown
@@ -1046,7 +1105,7 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
     <div className="space-y-3">
       {validTimes.length > 0 && (
         <div
-          className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider"
+          className="flex items-center justify-between font-sans text-xs tabular-nums"
           style={{ color: "var(--dim)" }}
         >
           <span>{new Date(minMs).toISOString().slice(0, 10)}</span>
@@ -1068,7 +1127,7 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
 
           return (
             <div key={`${task.title}-${idx}`} className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center justify-between gap-2 font-sans text-xs">
                 <span
                   className="font-medium truncate"
                   style={{ color: "var(--fg)" }}
@@ -1076,11 +1135,11 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
                   {task.title}
                 </span>
                 <div
-                  className="flex items-center gap-2 font-mono text-[10px] tabular-nums shrink-0"
+                  className="flex items-center gap-2 font-sans text-xs tabular-nums shrink-0"
                   style={{ color: "var(--dim)" }}
                 >
                   {task.amount !== null && (
-                    <span style={{ color: "var(--fg-2)" }}>
+                    <span className="font-medium" style={{ color: "var(--fg-2)" }}>
                       {formatCurrency(task.amount, widget.currency)}
                     </span>
                   )}
@@ -1096,7 +1155,7 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
                 </div>
               </div>
               <div
-                className="relative h-4 w-full rounded-md overflow-hidden"
+                className="relative h-4 w-full rounded-lg overflow-hidden"
                 style={{ background: "var(--pane-2)" }}
               >
                 <div
@@ -1135,10 +1194,10 @@ function TransactionsTableBody({ widget }: { widget: RenderedWidget }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left border-collapse">
+      <table className="w-full text-left border-collapse font-sans">
         <thead>
           <tr
-            className="border-b font-mono text-[10px] uppercase tracking-wider"
+            className="border-b font-sans text-xs font-medium"
             style={{ borderColor: "var(--pane-edge)", color: "var(--dim)" }}
           >
             <th className="py-2 pr-3 font-medium">Date</th>
@@ -1163,24 +1222,24 @@ function TransactionsTableBody({ widget }: { widget: RenderedWidget }) {
             return (
               <tr
                 key={id}
-                className="border-b last:border-b-0 text-xs transition-colors"
+                className="border-b last:border-b-0 text-xs transition-colors hover:bg-[var(--pane-2)]/60"
                 style={{ borderColor: "var(--pane-edge)" }}
               >
                 <td
-                  className="py-2 pr-3 font-mono text-[11px] whitespace-nowrap"
+                  className="py-2.5 pr-3 font-sans text-xs tabular-nums whitespace-nowrap"
                   style={{ color: "var(--dim)" }}
                 >
                   {date.slice(0, 10)}
                 </td>
                 <td
-                  className="py-2 pr-3 max-w-[240px] truncate"
+                  className="py-2.5 pr-3 max-w-[240px] truncate font-medium"
                   style={{ color: "var(--fg)" }}
                 >
                   {desc}
                 </td>
-                <td className="py-2 pr-3">
+                <td className="py-2.5 pr-3">
                   <span
-                    className="inline-block rounded px-1.5 py-0.5 font-mono text-[10px] capitalize"
+                    className="inline-block rounded-full px-2.5 py-0.5 font-sans text-[11px] font-medium capitalize"
                     style={{
                       background: "var(--pane-2)",
                       color: "var(--fg-2)",
@@ -1190,7 +1249,7 @@ function TransactionsTableBody({ widget }: { widget: RenderedWidget }) {
                   </span>
                 </td>
                 <td
-                  className="py-2 text-right font-mono text-xs tabular-nums whitespace-nowrap"
+                  className="py-2.5 text-right font-sans text-xs font-semibold tabular-nums whitespace-nowrap"
                   style={{ color: isIncome ? "var(--ok)" : "var(--fg)" }}
                 >
                   {isIncome ? "+" : "-"}
@@ -1211,7 +1270,7 @@ function AISummaryBody({ widget }: { widget: RenderedWidget }) {
   if (data.configured === false || data.unavailable === true) {
     return (
       <div
-        className="flex items-start gap-2.5 rounded-lg border p-3.5 text-xs"
+        className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs"
         style={{
           borderColor: "var(--pane-edge)",
           background: "var(--pane-2)",
@@ -1291,7 +1350,7 @@ function AISummaryBody({ widget }: { widget: RenderedWidget }) {
             return (
               <div
                 key={idx}
-                className="rounded-lg border p-3 text-xs space-y-1"
+                className="rounded-xl border p-3.5 text-xs space-y-1"
                 style={{
                   borderColor: "var(--pane-edge)",
                   background: "var(--pane-2)",
@@ -1302,7 +1361,10 @@ function AISummaryBody({ widget }: { widget: RenderedWidget }) {
                     {title}
                   </span>
                   {metric && (
-                    <span className="font-mono" style={{ color: "var(--accent)" }}>
+                    <span
+                      className="font-sans text-xs font-semibold tabular-nums"
+                      style={{ color: "var(--accent)" }}
+                    >
                       {metric}
                     </span>
                   )}
@@ -1348,11 +1410,11 @@ export function WidgetCard({
   className?: string;
 }) {
   const basisStyle = BASIS_STYLES[widget.basis] ?? BASIS_STYLES.actual;
-  const code = WIDGET_CODE[widget.type] ?? "MOD";
+  const Icon = WIDGET_ICON[widget.type] ?? Activity;
 
   return (
     <Card
-      className={cn("h-full flex flex-col overflow-hidden", className)}
+      className={cn("h-full flex flex-col overflow-hidden rounded-2xl", className)}
       style={{
         background: "var(--pane)",
         borderColor: "var(--pane-edge)",
@@ -1364,24 +1426,33 @@ export function WidgetCard({
           className="flex items-start justify-between gap-3 pb-3 border-b"
           style={{ borderColor: "var(--pane-edge)" }}
         >
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2">
-              <CodeChip>{code}</CodeChip>
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5"
+              style={{
+                background: "var(--accent-soft)",
+                color: "var(--accent)",
+              }}
+              aria-hidden="true"
+            >
+              <Icon size={15} />
+            </span>
+            <div className="min-w-0 space-y-0.5">
               <h3
-                className="text-sm font-semibold truncate m-0"
+                className="font-sans text-sm font-semibold leading-snug truncate m-0"
                 style={{ color: "var(--fg)" }}
               >
                 {widget.title}
               </h3>
+              {widget.subtitle && (
+                <p className="font-sans text-xs truncate" style={{ color: "var(--dim)" }}>
+                  {widget.subtitle}
+                </p>
+              )}
             </div>
-            {widget.subtitle && (
-              <p className="text-xs truncate" style={{ color: "var(--dim)" }}>
-                {widget.subtitle}
-              </p>
-            )}
           </div>
           <span
-            className="shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider"
+            className="shrink-0 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-medium capitalize"
             style={{
               background: basisStyle.bg,
               color: basisStyle.color,
@@ -1397,23 +1468,28 @@ export function WidgetCard({
 
         {/* Truthful metadata footer */}
         <div
-          className="pt-2.5 border-t flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px]"
+          className="pt-3 border-t flex flex-wrap items-center gap-x-2 gap-y-1.5 font-sans text-xs tabular-nums"
           style={{ borderColor: "var(--pane-edge)", color: "var(--dim)" }}
         >
-          <span>
-            period <b style={{ color: "var(--fg-2)" }}>{widget.period}</b>
+          <span className="font-medium" style={{ color: "var(--fg-2)" }}>
+            {widget.period}
           </span>
-          <span>
-            currency <b style={{ color: "var(--fg-2)" }}>{widget.currency}</b>
+          <span aria-hidden="true">·</span>
+          <span>{widget.currency}</span>
+          <span aria-hidden="true">·</span>
+          <span
+            className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize leading-none"
+            style={{
+              background: basisStyle.bg,
+              color: basisStyle.color,
+              borderColor: basisStyle.border,
+            }}
+          >
+            {widget.basis}
           </span>
-          <span>
-            basis <b style={{ color: "var(--fg-2)" }}>{widget.basis}</b>
-          </span>
-          <span className="truncate">
-            scope{" "}
-            <b style={{ color: "var(--fg-2)" }}>
-              {widget.filter_scope || "all"}
-            </b>
+          <span aria-hidden="true">·</span>
+          <span className="truncate" style={{ color: "var(--dim)" }}>
+            {widget.filter_scope || "all"}
           </span>
         </div>
       </CardContent>

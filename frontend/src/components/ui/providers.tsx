@@ -55,7 +55,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const userId = useAuthStore((s) => s.user?.id);
   const priorUser = useRef(userId);
   useEffect(() => {
-    if (priorUser.current !== userId) queryClient.clear();
+    if (priorUser.current !== undefined && priorUser.current !== userId) queryClient.clear();
     priorUser.current = userId;
   }, [userId, queryClient]);
 

@@ -33,58 +33,52 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { AegisBrand, AegisMark } from "@/components/brand";
+import { AegisMark } from "@/components/brand";
 
-function BrandMark({ size = 28 }: { size?: number }) { return <AegisMark size={size} />; }
+function BrandMark({ size = 28 }: { size?: number }) {
+  return <AegisMark size={size} />;
+}
 
 interface NavItem {
   href: string;
   label: string;
-  code: string;
   icon: LucideIcon;
-  k: string;
   tourId?: string;
 }
 
 interface NavCluster {
-  index: string;
   label: string;
   items: NavItem[];
 }
 
 /**
- * Four navigation clusters — Overview, Money, Plan, System. Order and codes
- * come straight from the design handoff (galaxy-v2 sidebar spec). Each item
- * has a lucide icon (replaces the prototype's geometric glyphs).
+ * Four navigation clusters — Overview, Money, Plan, System.
  */
 const STATIC_CLUSTERS: NavCluster[] = [
   {
-    index: "02",
     label: "Money",
     items: [
-      { href: "/budgets", label: "Budgets", code: "BDG", icon: Wallet, k: "⌘⇧4", tourId: "sidebar-budgets" },
-      { href: "/savings", label: "Savings", code: "SAV", icon: PiggyBank, k: "⌘⇧5" },
-      { href: "/investments", label: "Investments", code: "INV", icon: TrendingUp, k: "⌘⇧6" },
-      { href: "/debts", label: "Debts", code: "DBT", icon: Banknote, k: "⌘⇧7" },
+      { href: "/budgets", label: "Budgets", icon: Wallet, tourId: "sidebar-budgets" },
+      { href: "/savings", label: "Savings", icon: PiggyBank },
+      { href: "/investments", label: "Investments", icon: TrendingUp },
+      { href: "/debts", label: "Debts", icon: Banknote },
     ],
   },
   {
-    index: "03",
     label: "Plan",
     items: [
-      { href: "/calendar", label: "Calendar", code: "CAL", icon: CalendarIcon, k: "⇧C" },
-      { href: "/gantt", label: "Gantt", code: "GNT", icon: GanttChartSquare, k: "⇧G" },
-      { href: "/trips", label: "Trips", code: "TRP", icon: Plane, k: "⇧T" },
-      { href: "/plans", label: "Scenarios", code: "PLN", icon: Sparkles, k: "⇧P" },
+      { href: "/calendar", label: "Calendar", icon: CalendarIcon },
+      { href: "/gantt", label: "Gantt", icon: GanttChartSquare },
+      { href: "/trips", label: "Trips", icon: Plane },
+      { href: "/plans", label: "Scenarios", icon: Sparkles },
     ],
   },
   {
-    index: "04",
     label: "System",
     items: [
-      { href: "/docs", label: "Docs", code: "DOC", icon: BookOpen, k: "⇧/" },
-      { href: "/settings", label: "Settings", code: "SET", icon: Settings, k: "⌘⇧," },
-      { href: "/welcome", label: "Onboarding", code: "WEL", icon: Compass, k: "⇧W" },
+      { href: "/docs", label: "Docs", icon: BookOpen },
+      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/welcome", label: "Onboarding", icon: Compass },
     ],
   },
 ];
@@ -96,51 +90,38 @@ function buildOverviewCluster(
   const dashboardItem: NavItem = {
     href: "/",
     label: "Dashboard",
-    code: "DSH",
     icon: LayoutDashboard,
-    k: "⌘⇧1",
     tourId: "sidebar-dashboard",
   };
   const transactionsItem: NavItem = {
     href: "/transactions",
     label: financeLedger ? "Unassigned records" : "Transactions",
-    code: "TXN",
     icon: ArrowLeftRight,
-    k: "⌘⇧2",
     tourId: "sidebar-transactions",
   };
   const reportsItem: NavItem = {
     href: "/reports",
     label: "Reports",
-    code: "RPT",
     icon: BarChart3,
-    k: "⌘⇧3",
   };
   const cashflowItem: NavItem = {
     href: "/cashflow",
     label: "Cash planning",
-    code: "CSH",
     icon: Wallet,
-    k: "",
   };
   const accountsItem: NavItem = {
     href: "/accounts",
     label: "Tracked accounts",
-    code: "ACC",
     icon: Wallet,
-    k: "",
   };
   const reviewItem: NavItem = {
     href: "/review",
     label: "Review & activity",
-    code: "REV",
     icon: ArrowLeftRight,
-    k: "",
   };
 
   if (financeLedger) {
     return {
-      index: "01",
       label: "Overview",
       items: [
         ...(cashflowWorkspaces ? [cashflowItem] : []),
@@ -154,7 +135,6 @@ function buildOverviewCluster(
   }
 
   return {
-    index: "01",
     label: "Overview",
     items: [
       dashboardItem,
@@ -206,32 +186,38 @@ export function Sidebar() {
       <div
         className="lg:hidden fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 py-3 border-b"
         style={{
-          background: "color-mix(in oklab, var(--void) 90%, transparent)",
+          background: "color-mix(in oklab, var(--void) 92%, transparent)",
           borderColor: "var(--pane-edge)",
-          backdropFilter: "blur(20px)",
+          backdropFilter: "blur(16px)",
         }}
       >
         <button
+          type="button"
           onClick={toggleSidebar}
-          className="p-2 rounded transition-colors"
+          className="p-2 rounded-xl transition-colors hover:bg-[var(--pane-2)]"
           style={{ color: "var(--fg-2)" }}
           aria-label="Open navigation"
         >
           <Menu size={20} />
         </button>
         <div className="flex items-center gap-2">
-          <AegisBrand />
+          <BrandMark size={24} />
+          <span className="text-[15px] font-semibold tracking-tight" style={{ color: "var(--fg)" }}>
+            Aegis
+          </span>
         </div>
-        <div className="flex items-center gap-1"><ThemeToggle />
-        <button
-          onClick={toggleAIPanel}
-          data-tour-id="ai-advisor"
-          className="p-2 rounded transition-colors"
-          style={{ color: "var(--fg-2)" }}
-          aria-label="Open AI advisor"
-        >
-          <Bot size={20} />
-        </button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={toggleAIPanel}
+            data-tour-id="ai-advisor"
+            className="p-2 rounded-xl transition-colors hover:bg-[var(--pane-2)]"
+            style={{ color: "var(--fg-2)" }}
+            aria-label="Open AI advisor"
+          >
+            <Bot size={20} />
+          </button>
         </div>
       </div>
 
@@ -249,7 +235,7 @@ export function Sidebar() {
 
       <aside
         className={cn(
-          "aegis-sidebar h-screen flex flex-col transition-all duration-300 z-50",
+          "aegis-sidebar h-screen min-h-0 overflow-hidden flex flex-col transition-all duration-300 z-50",
           "fixed lg:relative",
           sidebarOpen ? "w-[260px] translate-x-0" : "w-[68px] -translate-x-full lg:translate-x-0"
         )}
@@ -263,37 +249,37 @@ export function Sidebar() {
       >
         {/* Brand block */}
         <div
-          className="flex items-center justify-between px-4 pt-4 pb-3.5"
+          className="flex shrink-0 items-center justify-between px-4 pt-4 pb-3.5"
           style={{ borderBottom: "1px solid var(--pane-edge)" }}
         >
           {sidebarOpen ? (
-            <div className="flex items-center gap-2.5">
-              <div className="leading-tight">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandMark size={28} />
+              <div className="min-w-0 leading-tight">
                 <div
-                  className="text-[14px] font-medium tracking-[0.02em]"
-                  style={{
-                    fontFamily: "var(--display-font)",
-                    fontStyle: "var(--display-style)",
-                    color: "var(--fg)",
-                  }}
+                  className="text-[16px] font-semibold tracking-tight truncate"
+                  style={{ color: "var(--fg)" }}
                 >
-                  <AegisBrand />
+                  Aegis
                 </div>
                 <div
-                  className="font-mono text-[10px] tracking-[1.4px] uppercase"
+                  className="text-[11px] font-medium truncate"
                   style={{ color: "var(--dim)" }}
                 >
-                  Room to look ahead
+                  Personal Financial OS
                 </div>
               </div>
             </div>
           ) : (
-            <BrandMark size={22} />
+            <div className="mx-auto">
+              <BrandMark size={24} />
+            </div>
           )}
           {sidebarOpen && (
             <button
+              type="button"
               onClick={toggleSidebar}
-              className="p-1.5 rounded transition-colors"
+              className="p-1.5 rounded-lg transition-colors hover:bg-[var(--pane-2)] shrink-0"
               style={{ color: "var(--dim)" }}
               aria-label="Collapse sidebar"
             >
@@ -304,8 +290,9 @@ export function Sidebar() {
 
         {!sidebarOpen && (
           <button
+            type="button"
             onClick={toggleSidebar}
-            className="mx-auto my-2 p-1.5 rounded transition-colors"
+            className="mx-auto my-2 p-1.5 rounded-lg transition-colors hover:bg-[var(--pane-2)] shrink-0"
             style={{ color: "var(--dim)" }}
             aria-label="Expand sidebar"
           >
@@ -313,7 +300,7 @@ export function Sidebar() {
           </button>
         )}
 
-        <nav className="flex-1 px-2.5 py-4 overflow-y-auto flex flex-col gap-5">
+        <nav className="min-h-0 flex-1 px-3 py-4 overflow-y-auto flex flex-col gap-5">
           {clusters.map((cluster) => {
             // A collapsed cluster stays open while it holds the active route,
             // so the current location is never hidden from the user.
@@ -325,155 +312,140 @@ export function Sidebar() {
             const collapsed =
               sidebarOpen && !hasActive && collapsedClusters.includes(cluster.label);
             return (
-            <div key={cluster.label} className="flex flex-col gap-1">
-              {sidebarOpen && (
-                <button
-                  onClick={() => toggleCluster(cluster.label)}
-                  aria-expanded={!collapsed}
-                  className="flex items-center justify-between px-2 pb-1.5 font-mono uppercase transition-colors"
-                  style={{
-                    fontSize: "10px",
-                    letterSpacing: "1.8px",
-                    color: "var(--dim-2)",
-                  }}
-                >
-                  <span>{cluster.index} · {cluster.label}</span>
-                  <ChevronDown
-                    size={12}
-                    style={{
-                      transition: "transform 0.2s",
-                      transform: collapsed ? "rotate(-90deg)" : "none",
-                    }}
-                  />
-                </button>
-              )}
-              {!collapsed && (
-              <div className="flex flex-col gap-0.5">
-                {cluster.items.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = isRouteActive(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={isActive ? "page" : undefined}
-                      data-tour-id={item.tourId}
-                      title={!sidebarOpen ? item.label : undefined}
-                      className={cn(
-                        "group relative flex items-center transition-colors font-mono",
-                        sidebarOpen ? "gap-2.5 px-2.5 py-1.5" : "justify-center px-2 py-2"
-                      )}
+              <div key={cluster.label} className="flex flex-col gap-1">
+                {sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => toggleCluster(cluster.label)}
+                    aria-expanded={!collapsed}
+                    className="flex items-center justify-between px-3 pb-1.5 font-sans text-[11px] font-medium tracking-wide transition-colors hover:text-foreground"
+                    style={{ color: "var(--dim)" }}
+                  >
+                    <span>{cluster.label}</span>
+                    <ChevronDown
+                      size={12}
                       style={{
-                        fontSize: "12px",
-                        letterSpacing: "0.2px",
-                        borderRadius: "4px",
-                        color: isActive ? "var(--accent)" : "var(--fg-2)",
-                        background: isActive ? "var(--accent-soft)" : "transparent",
-                        boxShadow: isActive ? "inset 0 0 0 1px var(--pane-edge-2)" : "none",
+                        transition: "transform 0.2s",
+                        transform: collapsed ? "rotate(-90deg)" : "none",
                       }}
-                    >
-                      {isActive && (
-                        <span
-                          aria-hidden
+                    />
+                  </button>
+                )}
+                {!collapsed && (
+                  <div className="flex flex-col gap-0.5">
+                    {cluster.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = isRouteActive(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          aria-current={isActive ? "page" : undefined}
+                          data-tour-id={item.tourId}
+                          title={!sidebarOpen ? item.label : undefined}
+                          className={cn(
+                            "group relative flex items-center rounded-xl text-[13.5px] font-medium transition-colors",
+                            sidebarOpen ? "gap-3 px-3 py-2.5" : "justify-center px-2 py-2.5",
+                            !isActive && "hover:bg-[var(--pane-2)]"
+                          )}
                           style={{
-                            position: "absolute",
-                            left: -1,
-                            top: 8,
-                            bottom: 8,
-                            width: 2,
-                            background: "var(--accent)",
-                            boxShadow: "var(--hero-glow)",
+                            color: isActive ? "var(--accent)" : "var(--fg-2)",
+                            background: isActive ? "var(--h-selected, var(--accent-soft))" : undefined,
                           }}
-                        />
-                      )}
-                      <Icon
-                        size={14}
-                        style={{ color: isActive ? "var(--accent)" : "var(--dim)" }}
-                      />
-                      {sidebarOpen && (
-                        <>
-                          <span className="flex-1 truncate" style={{ color: "inherit" }}>
-                            {item.label}
-                          </span>
-                          <span className="kbd">{item.k}</span>
-                        </>
-                      )}
-                    </Link>
-                  );
-                })}
+                        >
+                          {isActive && (
+                            <span
+                              aria-hidden
+                              className="absolute left-1 top-2.5 bottom-2.5 w-[2.5px] rounded-full"
+                              style={{
+                                background: "var(--accent)",
+                                boxShadow: "var(--hero-glow)",
+                              }}
+                            />
+                          )}
+                          <Icon
+                            size={16}
+                            className="shrink-0"
+                            style={{ color: isActive ? "var(--accent)" : "var(--dim)" }}
+                          />
+                          {sidebarOpen && (
+                            <span className="flex-1 truncate" style={{ color: "inherit" }}>
+                              {item.label}
+                            </span>
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              )}
-            </div>
             );
           })}
-
         </nav>
 
         <div
-          className="p-2 space-y-0.5"
-          style={{ borderTop: "1px dashed var(--pane-edge)" }}
+          className="shrink-0 p-3 space-y-1"
+          style={{ borderTop: "1px solid var(--pane-edge)" }}
         >
-          <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-            {sidebarOpen && <span className="text-xs" style={{color:"var(--dim)"}}>Appearance</span>}
+          <div className={cn("flex items-center py-1", sidebarOpen ? "justify-between px-2" : "justify-center")}>
+            {sidebarOpen && (
+              <span className="text-xs font-medium" style={{ color: "var(--dim)" }}>
+                Appearance
+              </span>
+            )}
             <ThemeToggle />
           </div>
           <button
+            type="button"
             onClick={toggleAIPanel}
             data-tour-id="ai-advisor"
             aria-label={!sidebarOpen ? "AI advisor" : undefined}
             className={cn(
-              "w-full grid items-center gap-2.5 px-2.5 py-1.5 rounded text-left transition-colors",
-              sidebarOpen ? "grid-cols-[14px_1fr_auto]" : "grid-cols-1 justify-items-center"
+              "w-full flex items-center rounded-xl text-left text-[13px] font-medium transition-colors hover:bg-[var(--pane-2)]",
+              sidebarOpen ? "gap-3 px-3 py-2" : "justify-center px-2 py-2"
             )}
             style={{ color: "var(--accent)" }}
           >
-            <Bot size={14} />
-            {sidebarOpen && (
-              <span className="text-xs font-mono">AI Advisor</span>
-            )}
+            <Bot size={16} className="shrink-0" />
+            {sidebarOpen && <span className="truncate">AI Advisor</span>}
           </button>
 
           {user && (
             <>
-              <div className="my-1.5" style={{ borderTop: "1px dashed var(--pane-edge)" }} />
-              <div className="flex items-center gap-2.5 px-2 py-1.5">
+              <div className="my-1.5" style={{ borderTop: "1px solid var(--pane-edge)" }} />
+              <div className={cn("flex items-center py-1.5", sidebarOpen ? "gap-2.5 px-2" : "justify-center")}>
                 <div
-                  className="flex h-7 w-7 items-center justify-center rounded font-mono text-[11px] font-semibold shrink-0"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold shrink-0"
                   style={{
-                    background:
-                      "linear-gradient(135deg, var(--accent), color-mix(in oklab, var(--accent) 70%, var(--void)))",
-                    color: "var(--void)",
+                    background: "var(--h-selected, var(--accent-soft))",
+                    color: "var(--accent)",
                   }}
                 >
                   {user.username.charAt(0).toUpperCase()}
                 </div>
                 {sidebarOpen && (
                   <div className="flex-1 min-w-0 leading-tight">
-                    <p className="font-mono text-[11px] truncate" style={{ color: "var(--fg)" }}>
+                    <p className="text-[13px] font-medium truncate" style={{ color: "var(--fg)" }}>
                       {user.username}
                     </p>
-                    <p
-                      className="font-mono text-[10px] truncate"
-                      style={{ color: "var(--dim)" }}
-                    >
+                    <p className="text-[11px] truncate" style={{ color: "var(--dim)" }}>
                       {user.email}
                     </p>
                   </div>
                 )}
               </div>
               <button
+                type="button"
                 onClick={logout}
                 aria-label={!sidebarOpen ? "Sign out" : undefined}
                 className={cn(
-                  "w-full grid items-center gap-2.5 px-2.5 py-1.5 rounded text-left transition-colors",
-                  sidebarOpen ? "grid-cols-[14px_1fr_auto]" : "grid-cols-1 justify-items-center"
+                  "w-full flex items-center rounded-xl text-left text-[13px] font-medium transition-colors hover:bg-[var(--pane-2)]",
+                  sidebarOpen ? "gap-3 px-3 py-2" : "justify-center px-2 py-2"
                 )}
                 style={{ color: "var(--dim)" }}
               >
-                <LogOut size={14} />
-                {sidebarOpen && (
-                  <span className="text-xs font-mono">Sign out</span>
-                )}
+                <LogOut size={16} className="shrink-0" />
+                {sidebarOpen && <span className="truncate">Sign out</span>}
               </button>
             </>
           )}

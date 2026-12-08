@@ -17,14 +17,28 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabList, Tab, TabPanel } from "@/components/ui/tabs";
 import { Modal, ModalBody, ModalFooter } from "@/components/ui/modal";
 import { PageHead } from "@/components/shell/page-head";
-import { CodeChip } from "@/components/shell/code-chip";
-import { Shield, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  BarChart2,
+  Calendar,
+  ChevronDown,
+  Compass,
+  Cpu,
+  DollarSign,
+  KeyRound,
+  ListOrdered,
+  Palette,
+  Shield,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Must match SECRET_AI_PROVIDER_KEY in backend/app/models/user_secret.py. */
@@ -67,13 +81,24 @@ interface ThemeMeta {
   display: { fontFamily: string; fontStyle: string };
 }
 
-const THEME_META: ThemeMeta[] = [
-  { name: "horizon-dark", label: "Horizon Dark", tagline: "The same calm clarity, with forest-green surfaces and soft light.", swatch: { void: "#0d1b17", pane: "#14271f", accent: "#dce9af" }, display: { fontFamily: "var(--font-sans)", fontStyle: "normal" } },
+const PRIMARY_THEMES: ThemeMeta[] = [
   {
-    name: "horizon", label: "Horizon", tagline: "Calm confidence. Warm ivory, deep evergreen, room to look ahead.",
-    swatch: { void: "#f6f5ef", pane: "#ffffff", accent: "#1b5745" },
+    name: "horizon",
+    label: "Warm Parchment (Light)",
+    tagline: "Calm ivory paper, crisp white cards, and deep evergreen accents.",
+    swatch: { void: "#f7f5ef", pane: "#ffffff", accent: "#21523e" },
     display: { fontFamily: "var(--font-sans)", fontStyle: "normal" },
   },
+  {
+    name: "horizon-dark",
+    label: "Warm Forest (Dark)",
+    tagline: "Deep moss surfaces with soft sage-cream highlights for low-light focus.",
+    swatch: { void: "#111915", pane: "#18231d", accent: "#c4df9b" },
+    display: { fontFamily: "var(--font-sans)", fontStyle: "normal" },
+  },
+];
+
+const CLASSIC_THEMES: ThemeMeta[] = [
   {
     name: "meridian",
     label: "Meridian",
@@ -91,7 +116,7 @@ const THEME_META: ThemeMeta[] = [
   {
     name: "observatory",
     label: "Observatory",
-    tagline: "Restrained. Most professional. Hairline cyan on near-black.",
+    tagline: "Restrained. Hairline cyan on near-black.",
     swatch: { void: "#050810", pane: "#0e1422", accent: "#5ad8ff" },
     display: { fontFamily: "var(--font-sans)", fontStyle: "normal" },
   },
@@ -111,6 +136,64 @@ const THEME_META: ThemeMeta[] = [
   },
 ];
 
+const ALL_THEMES: ThemeMeta[] = [...PRIMARY_THEMES, ...CLASSIC_THEMES];
+
+function SectionHeader({
+  icon: Icon,
+  title,
+  right,
+  danger = false,
+  noBorder = false,
+}: {
+  icon: LucideIcon;
+  title: string;
+  right?: React.ReactNode;
+  danger?: boolean;
+  noBorder?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3",
+        noBorder ? "mb-2" : "pb-3 mb-4 border-b"
+      )}
+      style={{
+        borderColor: noBorder
+          ? undefined
+          : danger
+            ? "color-mix(in oklab, var(--bad) 35%, transparent)"
+            : "var(--pane-edge)",
+      }}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <span
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+          style={{
+            background: danger
+              ? "color-mix(in oklab, var(--bad) 12%, transparent)"
+              : "var(--accent-soft)",
+            color: danger ? "var(--bad)" : "var(--accent)",
+          }}
+          aria-hidden="true"
+        >
+          <Icon size={16} />
+        </span>
+        <h3
+          className="font-sans text-sm font-semibold tracking-tight m-0 truncate"
+          style={{ color: danger ? "var(--bad)" : "var(--fg)" }}
+        >
+          {title}
+        </h3>
+      </div>
+      {right && (
+        <div className="font-sans text-xs shrink-0" style={{ color: "var(--dim)" }}>
+          {right}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   // Per-field selectors — settings page legitimately needs most of the
   // store, but per-field selectors at least skip re-renders triggered
@@ -124,6 +207,9 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("appearance");
+  const [showClassicThemes, setShowClassicThemes] = useState(() =>
+    CLASSIC_THEMES.some((m) => m.name === theme)
+  );
   const [showReset, setShowReset] = useState(false);
   const [aiModels, setAiModels] = useState<AIModelsPayload | null>(null);
   const [aiUsage, setAiUsage] = useState<AIUsagePayload | null>(null);
@@ -318,8 +404,13 @@ export default function SettingsPage() {
 
   const handleThemePick = (t: CosmicTheme) => {
     setTheme(t);
-    toast.success(`Theme set to ${t}`);
+    const label = ALL_THEMES.find((m) => m.name === t)?.label ?? t;
+    toast.success(`Theme set to ${label}`);
   };
+
+  const activeThemeLabel =
+    ALL_THEMES.find((m) => m.name === theme)?.label ?? theme;
+  const isClassicThemeActive = CLASSIC_THEMES.some((m) => m.name === theme);
 
   return (
     <motion.div
@@ -330,21 +421,29 @@ export default function SettingsPage() {
     >
       <motion.div variants={staggerItem}>
         <PageHead
-          eyebrow={<>SET · system / preferences</>}
+          eyebrow={
+            <span className="normal-case tracking-normal font-sans text-xs font-medium">
+              Workspace Preferences
+            </span>
+          }
           title="Settings"
-          crumb={<>Customize your Aegis experience.</>}
+          crumb={
+            <span className="font-sans text-sm" style={{ color: "var(--dim)" }}>
+              Customize your Aegis appearance, AI engine, and defaults.
+            </span>
+          }
         />
       </motion.div>
 
       <motion.div variants={staggerItem}>
         <Tabs value={activeTab} onChange={setActiveTab}>
-          <TabList className="flex w-full flex-wrap sm:inline-flex sm:w-auto">
-            <Tab value="appearance">Appearance</Tab>
-            <Tab value="preferences">Preferences</Tab>
+          <TabList className="flex w-full flex-wrap rounded-xl p-1 sm:inline-flex sm:w-auto">
+            <Tab value="appearance" className="rounded-lg">Appearance</Tab>
+            <Tab value="preferences" className="rounded-lg">Preferences</Tab>
             {capabilities?.finance_ledger === true && (
-              <Tab value="line-finance">LINE finance</Tab>
+              <Tab value="line-finance" className="rounded-lg">LINE finance</Tab>
             )}
-            <Tab value="about">About</Tab>
+            <Tab value="about" className="rounded-lg">About</Tab>
           </TabList>
 
           {capabilities?.finance_ledger === true && (
@@ -352,105 +451,212 @@ export default function SettingsPage() {
           )}
           <TabPanel value="appearance">
             <div className="space-y-6">
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="aegis-card-head">
-                    <CodeChip>APP</CodeChip>
-                    <h3 className="card-title">Theme</h3>
-                    <span className="card-action">
-                      currently · <b style={{ color: "var(--fg)" }}>{theme}</b>
-                    </span>
-                  </div>
+                  <SectionHeader
+                    icon={Palette}
+                    title="Theme"
+                    right={
+                      <span>
+                        Current:{" "}
+                        <b className="font-medium" style={{ color: "var(--fg)" }}>
+                          {activeThemeLabel}
+                        </b>
+                      </span>
+                    }
+                  />
                   <p
-                    className="text-xs mb-4 font-mono"
+                    className="font-sans text-xs sm:text-sm mb-4 leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     Choose your workspace appearance. Your preference stays with this browser.
                   </p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {THEME_META.map((meta) => {
+
+                  {/* Primary 2-column theme selector */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {PRIMARY_THEMES.map((meta) => {
                       const active = theme === meta.name;
                       return (
                         <button
                           key={meta.name}
+                          type="button"
                           onClick={() => handleThemePick(meta.name)}
                           aria-pressed={active}
                           aria-label={`Apply ${meta.label} theme`}
                           className={cn(
-                            "flex flex-col items-stretch gap-3 p-4 rounded transition-all text-left",
+                            "flex flex-col items-stretch gap-3.5 p-4 rounded-2xl border transition-all text-left",
                             active
-                              ? "border"
-                              : "border hover:border-[color:var(--pane-edge-2)]"
+                              ? "shadow-sm"
+                              : "hover:border-[color:var(--pane-edge-2)]"
                           )}
                           style={{
                             borderColor: active ? "var(--accent)" : "var(--pane-edge)",
                             background: active ? "var(--accent-soft)" : "var(--pane)",
+                            boxShadow: active ? "0 0 0 1px var(--accent)" : undefined,
                           }}
                         >
                           <div
-                            className="flex gap-1 rounded overflow-hidden"
+                            className="flex rounded-xl overflow-hidden border"
                             style={{
                               height: 60,
-                              border: "1px solid var(--pane-edge)",
+                              borderColor: "var(--pane-edge)",
                             }}
                           >
                             <div
-                              style={{ flex: "1 1 0", background: meta.swatch.void }}
+                              className="border-r"
+                              style={{
+                                flex: "1 1 0",
+                                background: meta.swatch.void,
+                                borderColor: "var(--pane-edge)",
+                              }}
                             />
                             <div
-                              style={{ flex: "1 1 0", background: meta.swatch.pane }}
+                              className="border-r"
+                              style={{
+                                flex: "1 1 0",
+                                background: meta.swatch.pane,
+                                borderColor: "var(--pane-edge)",
+                              }}
                             />
                             <div
                               style={{ flex: "1 1 0", background: meta.swatch.accent }}
                             />
                           </div>
-                          <div>
-                            <div
-                              className="text-[18px] mb-1"
-                              style={{
-                                fontFamily: meta.display.fontFamily,
-                                fontStyle: meta.display.fontStyle,
-                                color: active ? "var(--accent)" : "var(--fg)",
-                              }}
-                            >
-                              {meta.label}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="font-sans text-sm font-semibold"
+                                style={{
+                                  color: active ? "var(--accent)" : "var(--fg)",
+                                }}
+                              >
+                                {meta.label}
+                              </span>
+                              {active && (
+                                <Badge variant="default" className="text-[11px] font-medium">
+                                  Active
+                                </Badge>
+                              )}
                             </div>
-                            <div
-                              className="text-[11px] font-mono leading-snug"
+                            <p
+                              className="font-sans text-xs leading-relaxed"
                               style={{ color: "var(--dim)" }}
                             >
                               {meta.tagline}
-                            </div>
+                            </p>
                           </div>
-                          {active && (
-                            <div
-                              className="font-mono text-[10px] tracking-[1.4px] uppercase"
-                              style={{ color: "var(--accent)" }}
-                            >
-                              ◆ active
-                            </div>
-                          )}
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* Secondary collapsible Classic themes row */}
+                  <div
+                    className="mt-5 pt-4 border-t"
+                    style={{ borderColor: "var(--pane-edge)" }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setShowClassicThemes((prev) => !prev)}
+                      aria-expanded={showClassicThemes}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 font-sans text-xs font-medium transition-colors hover:bg-[var(--pane-2)]"
+                      style={{ color: "var(--fg-2)" }}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span>Classic themes</span>
+                        {isClassicThemeActive && (
+                          <Badge variant="neutral" className="text-[11px] font-medium">
+                            {activeThemeLabel}
+                          </Badge>
+                        )}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        className={cn(
+                          "transition-transform duration-200",
+                          showClassicThemes && "rotate-180"
+                        )}
+                        style={{ color: "var(--dim)" }}
+                      />
+                    </button>
+
+                    {showClassicThemes && (
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                        {CLASSIC_THEMES.map((meta) => {
+                          const active = theme === meta.name;
+                          return (
+                            <button
+                              key={meta.name}
+                              type="button"
+                              onClick={() => handleThemePick(meta.name)}
+                              aria-pressed={active}
+                              aria-label={`Apply ${meta.label} theme`}
+                              className={cn(
+                                "flex flex-col items-stretch gap-2.5 p-3 rounded-xl border transition-all text-left",
+                                !active && "hover:border-[color:var(--pane-edge-2)]"
+                              )}
+                              style={{
+                                borderColor: active ? "var(--accent)" : "var(--pane-edge)",
+                                background: active ? "var(--accent-soft)" : "var(--pane-2)",
+                              }}
+                            >
+                              <div
+                                className="flex gap-0.5 rounded-lg overflow-hidden border"
+                                style={{
+                                  height: 32,
+                                  borderColor: "var(--pane-edge)",
+                                }}
+                              >
+                                <div style={{ flex: "1 1 0", background: meta.swatch.void }} />
+                                <div style={{ flex: "1 1 0", background: meta.swatch.pane }} />
+                                <div style={{ flex: "1 1 0", background: meta.swatch.accent }} />
+                              </div>
+                              <div className="space-y-0.5">
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span
+                                    className="text-xs font-semibold truncate"
+                                    style={{
+                                      fontFamily: meta.display.fontFamily,
+                                      fontStyle: meta.display.fontStyle,
+                                      color: active ? "var(--accent)" : "var(--fg)",
+                                    }}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                  {active && (
+                                    <Badge variant="default" className="px-1.5 py-0 text-[10px] font-medium">
+                                      Active
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p
+                                  className="font-sans text-[11px] leading-snug line-clamp-2"
+                                  style={{ color: "var(--dim)" }}
+                                >
+                                  {meta.tagline}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   {process.env.NODE_ENV !== "production" && (
                     <p
-                      className="mt-4 font-mono text-[10px] tracking-[1.4px]"
+                      className="mt-4 font-sans text-[11px]"
                       style={{ color: "var(--dim-2)" }}
                     >
-                      DEV · valid themes: {COSMIC_THEMES.join(" / ")}
+                      Available themes: {COSMIC_THEMES.join(" · ")}
                     </p>
                   )}
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="aegis-card-head">
-                    <CodeChip>CUR</CodeChip>
-                    <h3 className="card-title">Currency</h3>
-                  </div>
+                  <SectionHeader icon={DollarSign} title="Currency" />
                   <Select
                     value={settings.currency}
                     onChange={(e) => {
@@ -473,14 +679,11 @@ export default function SettingsPage() {
 
           <TabPanel value="preferences">
             <div className="space-y-6">
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="aegis-card-head">
-                    <CodeChip>DTR</CodeChip>
-                    <h3 className="card-title">Default Date Range</h3>
-                  </div>
+                  <SectionHeader icon={Calendar} title="Default Date Range" />
                   <p
-                    className="text-xs mb-3 font-mono"
+                    className="font-sans text-xs sm:text-sm mb-3 leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     How many days of data to show by default in reports and filters.
@@ -505,12 +708,9 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="aegis-card-head">
-                    <CodeChip>PGN</CodeChip>
-                    <h3 className="card-title">Items Per Page</h3>
-                  </div>
+                  <SectionHeader icon={ListOrdered} title="Items Per Page" />
                   <Select
                     value={String(settings.itemsPerPage)}
                     onChange={(e) =>
@@ -526,22 +726,20 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="aegis-card-head mb-2 pb-0 border-0">
-                        <CodeChip>AI</CodeChip>
-                        <h3 className="card-title">AI Auto-Suggestions</h3>
-                      </div>
+                      <SectionHeader icon={Sparkles} title="AI Auto-Suggestions" noBorder />
                       <p
-                        className="text-xs mt-1 font-mono"
+                        className="font-sans text-xs sm:text-sm leading-relaxed"
                         style={{ color: "var(--dim)" }}
                       >
                         Automatically analyze spending and provide recommendations.
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() =>
                         updateSettings({
                           aiAutoSuggestions: !settings.aiAutoSuggestions,
@@ -551,12 +749,15 @@ export default function SettingsPage() {
                       aria-checked={settings.aiAutoSuggestions}
                       aria-label="Toggle AI auto-suggestions"
                       className={cn(
-                        "relative inline-flex h-6 w-11 items-center rounded-full transition-colors"
+                        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors"
                       )}
                       style={{
                         background: settings.aiAutoSuggestions
                           ? "var(--accent)"
                           : "var(--pane-2)",
+                        borderColor: settings.aiAutoSuggestions
+                          ? "var(--accent)"
+                          : "var(--pane-edge-2)",
                       }}
                     >
                       <span
@@ -564,21 +765,22 @@ export default function SettingsPage() {
                           "inline-block h-4 w-4 transform rounded-full transition-transform shadow-sm",
                           settings.aiAutoSuggestions ? "translate-x-6" : "translate-x-1"
                         )}
-                        style={{ background: "var(--fg)" }}
+                        style={{
+                          background: settings.aiAutoSuggestions
+                            ? "var(--primary-foreground)"
+                            : "var(--dim)",
+                        }}
                       />
                     </button>
                   </div>
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6 space-y-3">
-                  <div className="aegis-card-head mb-2 pb-0 border-0">
-                    <CodeChip>PRV</CodeChip>
-                    <h3 className="card-title">AI Provider</h3>
-                  </div>
+                  <SectionHeader icon={Cpu} title="AI Provider" noBorder />
                   <p
-                    className="text-xs font-mono"
+                    className="font-sans text-xs sm:text-sm leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     Select which LLM backend powers AI Advisor, AI Insights, and
@@ -598,14 +800,11 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6 space-y-3">
-                  <div className="aegis-card-head mb-2 pb-0 border-0">
-                    <CodeChip>MDL</CodeChip>
-                    <h3 className="card-title">AI Model</h3>
-                  </div>
+                  <SectionHeader icon={Cpu} title="AI Model" noBorder />
                   <p
-                    className="text-xs font-mono"
+                    className="font-sans text-xs sm:text-sm leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     {aiModels
@@ -615,7 +814,7 @@ export default function SettingsPage() {
 
                   {aiModels?.stale && (
                     <p
-                      className="text-xs font-mono"
+                      className="font-sans text-xs leading-relaxed"
                       style={{ color: "var(--warn, #e8a85c)" }}
                     >
                       Could not reach {aiModels.provider} to list models
@@ -649,28 +848,25 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6 space-y-3">
-                  <div className="aegis-card-head mb-2 pb-0 border-0">
-                    <CodeChip>KEY</CodeChip>
-                    <h3 className="card-title">Provider API Key</h3>
-                  </div>
-                  <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                  <SectionHeader icon={KeyRound} title="Provider API Key" noBorder />
+                  <p className="font-sans text-xs sm:text-sm leading-relaxed" style={{ color: "var(--dim)" }}>
                     Stored encrypted on the server for{" "}
-                    <code>{activeSecretKeyName}</code>. Leave unset to use the
-                    key from the server&apos;s <code>.env</code>.
+                    <code className="font-mono text-xs">{activeSecretKeyName}</code>. Leave unset to use the
+                    key from the server&apos;s <code className="font-mono text-xs">.env</code>.
                   </p>
 
                   {apiKeySecret?.configured && (
-                    <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                    <p className="font-sans text-xs leading-relaxed" style={{ color: "var(--dim)" }}>
                       {apiKeySecret.decryptable ? (
                         <>
                           Currently stored:{" "}
-                          <b style={{ color: "var(--fg)" }}>
+                          <code className="font-mono text-xs font-semibold" style={{ color: "var(--fg)" }}>
                             {apiKeySecret.masked}
-                          </b>
+                          </code>
                           {usingLegacySecretFallback && (
-                            <span> (fallback from {AI_PROVIDER_KEY})</span>
+                            <span> (fallback from <code className="font-mono text-xs">{AI_PROVIDER_KEY}</code>)</span>
                           )}
                         </>
                       ) : (
@@ -679,7 +875,7 @@ export default function SettingsPage() {
                         <span style={{ color: "var(--warn, #e8a85c)" }}>
                           A key is stored but cannot be decrypted — the server&apos;s
                           encryption key changed. Re-enter it below; meanwhile the{" "}
-                          <code>.env</code> value is used.
+                          <code className="font-mono text-xs">.env</code> value is used.
                         </span>
                       )}
                     </p>
@@ -703,6 +899,7 @@ export default function SettingsPage() {
                   <div className="flex gap-2">
                     <Button
                       size="sm"
+                      className="rounded-xl"
                       onClick={handleSaveKey}
                       disabled={keySaving || !apiKeyDraft.trim()}
                     >
@@ -712,6 +909,7 @@ export default function SettingsPage() {
                       <Button
                         size="sm"
                         variant="outline"
+                        className="rounded-xl"
                         onClick={handleClearKey}
                         disabled={keySaving}
                       >
@@ -722,54 +920,105 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardContent className="p-6 space-y-3">
-                  <div className="aegis-card-head mb-2 pb-0 border-0">
-                    <CodeChip>USE</CodeChip>
-                    <h3 className="card-title">AI Usage</h3>
-                  </div>
+              <Card className="rounded-2xl">
+                <CardContent className="p-6 space-y-4">
+                  <SectionHeader icon={BarChart2} title="AI Usage" noBorder />
 
                   {!aiUsage ? (
-                    <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                    <p className="font-sans text-xs" style={{ color: "var(--dim)" }}>
                       Loading usage…
                     </p>
                   ) : aiUsage.total_calls === 0 ? (
-                    <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                    <p className="font-sans text-xs tabular-nums" style={{ color: "var(--dim)" }}>
                       No AI calls in the last {aiUsage.period_days} days.
                     </p>
                   ) : (
                     <>
-                      <div className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-[12px]">
-                        <span>
-                          <span style={{ color: "var(--dim)" }}>calls </span>
-                          {aiUsage.total_calls}
-                        </span>
-                        <span>
-                          <span style={{ color: "var(--dim)" }}>in </span>
-                          {aiUsage.total_input_tokens.toLocaleString()}
-                        </span>
-                        <span>
-                          <span style={{ color: "var(--dim)" }}>out </span>
-                          {aiUsage.total_output_tokens.toLocaleString()}
-                        </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-sans">
+                        <div
+                          className="rounded-xl border p-3"
+                          style={{
+                            borderColor: "var(--pane-edge)",
+                            background: "var(--pane-2)",
+                          }}
+                        >
+                          <div className="text-[11px]" style={{ color: "var(--dim)" }}>
+                            Calls
+                          </div>
+                          <div
+                            className="text-base font-semibold tabular-nums mt-0.5"
+                            style={{ color: "var(--fg)" }}
+                          >
+                            {aiUsage.total_calls.toLocaleString()}
+                          </div>
+                        </div>
+                        <div
+                          className="rounded-xl border p-3"
+                          style={{
+                            borderColor: "var(--pane-edge)",
+                            background: "var(--pane-2)",
+                          }}
+                        >
+                          <div className="text-[11px]" style={{ color: "var(--dim)" }}>
+                            Input tokens
+                          </div>
+                          <div
+                            className="text-base font-semibold tabular-nums mt-0.5"
+                            style={{ color: "var(--fg)" }}
+                          >
+                            {aiUsage.total_input_tokens.toLocaleString()}
+                          </div>
+                        </div>
+                        <div
+                          className="rounded-xl border p-3"
+                          style={{
+                            borderColor: "var(--pane-edge)",
+                            background: "var(--pane-2)",
+                          }}
+                        >
+                          <div className="text-[11px]" style={{ color: "var(--dim)" }}>
+                            Output tokens
+                          </div>
+                          <div
+                            className="text-base font-semibold tabular-nums mt-0.5"
+                            style={{ color: "var(--fg)" }}
+                          >
+                            {aiUsage.total_output_tokens.toLocaleString()}
+                          </div>
+                        </div>
                         {aiUsage.estimated_cost_usd !== null && (
-                          <span>
-                            <span style={{ color: "var(--dim)" }}>est. </span>
-                            {formatUsd(aiUsage.estimated_cost_usd)}
-                          </span>
+                          <div
+                            className="rounded-xl border p-3"
+                            style={{
+                              borderColor: "var(--pane-edge)",
+                              background: "var(--pane-2)",
+                            }}
+                          >
+                            <div className="text-[11px]" style={{ color: "var(--dim)" }}>
+                              Est. cost
+                            </div>
+                            <div
+                              className="text-base font-semibold tabular-nums mt-0.5"
+                              style={{ color: "var(--fg)" }}
+                            >
+                              {formatUsd(aiUsage.estimated_cost_usd)}
+                            </div>
+                          </div>
                         )}
                       </div>
 
-                      <div className="space-y-1 font-mono text-[12px]">
+                      <div className="space-y-1 font-sans text-xs">
                         {aiUsage.by_model.map((m) => (
                           <div
                             key={m.model}
-                            className="flex justify-between gap-3 py-1"
+                            className="flex justify-between gap-3 py-2"
                             style={{ borderBottom: "1px dashed var(--pane-edge)" }}
                           >
-                            <span className="truncate">{m.model}</span>
-                            <span style={{ color: "var(--dim)" }}>
-                              {m.calls} ·{" "}
+                            <span className="truncate font-medium" style={{ color: "var(--fg)" }}>
+                              {m.model}
+                            </span>
+                            <span className="tabular-nums shrink-0" style={{ color: "var(--dim)" }}>
+                              {m.calls} {m.calls === 1 ? "call" : "calls"} ·{" "}
                               {m.estimated_cost_usd !== null
                                 ? formatUsd(m.estimated_cost_usd)
                                 : "no price"}
@@ -781,7 +1030,7 @@ export default function SettingsPage() {
                       {/* Token counts are measured and exact. The cost is
                           derived, so its provenance is stated rather than
                           presented as fact. */}
-                      <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                      <p className="font-sans text-xs leading-relaxed tabular-nums" style={{ color: "var(--dim)" }}>
                         Token counts are measured.
                         {aiUsage.by_model.some((m) => m.cost_source === "table")
                           ? ` Costs marked from the built-in table use prices as of ${aiUsage.prices_as_of}.`
@@ -789,7 +1038,7 @@ export default function SettingsPage() {
                       </p>
 
                       {aiUsage.models_missing_price.length > 0 && (
-                        <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+                        <p className="font-sans text-xs leading-relaxed" style={{ color: "var(--dim)" }}>
                           No price available for{" "}
                           {aiUsage.models_missing_price.join(", ")} — excluded
                           from the total.
@@ -800,25 +1049,24 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
                   <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="aegis-card-head mb-2 pb-0 border-0">
-                        <CodeChip>TUR</CodeChip>
-                        <h3 className="card-title flex items-center gap-2">
-                          <Sparkles size={14} style={{ color: "var(--accent)" }} />
-                          Onboarding tour
-                        </h3>
-                      </div>
+                      <SectionHeader icon={Compass} title="Onboarding Tour" noBorder />
                       <p
-                        className="text-xs mt-1 font-mono"
+                        className="font-sans text-xs sm:text-sm leading-relaxed"
                         style={{ color: "var(--dim)" }}
                       >
                         Replay the first-run walkthrough on your next visit.
                       </p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={handleRestartTour}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl shrink-0"
+                      onClick={handleRestartTour}
+                    >
                       Restart tour
                     </Button>
                   </div>
@@ -829,11 +1077,11 @@ export default function SettingsPage() {
 
           <TabPanel value="about">
             <div className="space-y-6">
-              <Card>
+              <Card className="rounded-2xl">
                 <CardContent className="p-6">
-                  <div className="flex items-center gap-3 mb-6">
+                  <div className="flex items-center gap-3.5 mb-6">
                     <div
-                      className="p-3 rounded"
+                      className="p-3 rounded-xl"
                       style={{
                         background:
                           "linear-gradient(135deg, var(--accent), var(--accent-2))",
@@ -843,7 +1091,7 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <h2
-                        className="text-xl font-medium"
+                        className="text-xl font-semibold"
                         style={{
                           fontFamily: "var(--display-font)",
                           fontStyle: "var(--display-style)",
@@ -852,13 +1100,13 @@ export default function SettingsPage() {
                       >
                         Aegis
                       </h2>
-                      <p className="text-sm font-mono" style={{ color: "var(--dim)" }}>
+                      <p className="font-sans text-sm" style={{ color: "var(--dim)" }}>
                         AI-Powered Financial Planning
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-3 font-mono text-[12px]">
+                  <div className="space-y-1 font-sans text-xs sm:text-sm">
                     {[
                       // Sourced from package.json at build time rather than
                       // typed in here — a hardcoded literal had drifted to
@@ -878,27 +1126,24 @@ export default function SettingsPage() {
                     ].map(([k, v]) => (
                       <div
                         key={k}
-                        className="flex justify-between py-2"
+                        className="flex justify-between gap-4 py-2.5"
                         style={{ borderBottom: "1px dashed var(--pane-edge)" }}
                       >
                         <span style={{ color: "var(--dim)" }}>{k}</span>
-                        <span style={{ color: "var(--fg)" }}>{v}</span>
+                        <span className="font-medium tabular-nums" style={{ color: "var(--fg)" }}>
+                          {v}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </CardContent>
               </Card>
 
-              <Card style={{ borderColor: "var(--bad)" }}>
+              <Card className="rounded-2xl" style={{ borderColor: "var(--bad)" }}>
                 <CardContent className="p-6">
-                  <div className="aegis-card-head" style={{ borderColor: "var(--bad)" }}>
-                    <CodeChip>DNG</CodeChip>
-                    <h3 className="card-title" style={{ color: "var(--bad)" }}>
-                      Danger Zone
-                    </h3>
-                  </div>
+                  <SectionHeader icon={AlertTriangle} title="Danger Zone" danger />
                   <p
-                    className="text-xs mb-4 font-mono"
+                    className="font-sans text-xs sm:text-sm mb-4 leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     Reset all settings to their default values. This cannot be undone.
@@ -906,6 +1151,7 @@ export default function SettingsPage() {
                   <Button
                     variant="destructive"
                     size="sm"
+                    className="rounded-xl"
                     onClick={() => setShowReset(true)}
                   >
                     Reset All Settings
@@ -924,15 +1170,15 @@ export default function SettingsPage() {
         size="sm"
       >
         <ModalBody>
-          <p className="text-sm" style={{ color: "var(--dim)" }}>
+          <p className="text-sm font-sans leading-relaxed" style={{ color: "var(--dim)" }}>
             Are you sure you want to reset all settings to their default values?
           </p>
         </ModalBody>
         <ModalFooter>
-          <Button variant="outline" onClick={() => setShowReset(false)}>
+          <Button variant="outline" className="rounded-xl" onClick={() => setShowReset(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={handleReset}>
+          <Button variant="destructive" className="rounded-xl" onClick={handleReset}>
             Reset
           </Button>
         </ModalFooter>

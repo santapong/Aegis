@@ -4,17 +4,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ring-1 ring-inset transition-colors",
+  "inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ring-inset transition-colors",
   {
     variants: {
       variant: {
-        success: "bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-400 dark:ring-emerald-400/20",
-        warning: "bg-amber-500/10 text-amber-600 ring-amber-500/20 dark:text-amber-400 dark:ring-amber-400/20",
-        danger: "bg-[var(--bad)]/10 text-[var(--bad)] ring-red-500/20 dark:text-[var(--bad)] dark:ring-red-400/20",
-        info: "bg-indigo-500/10 text-indigo-600 ring-indigo-500/20 dark:text-indigo-400 dark:ring-indigo-400/20",
+        success: "bg-success/12 text-success ring-success/25",
+        warning: "bg-warning/12 text-warning ring-warning/25",
+        danger: "bg-destructive/12 text-destructive ring-destructive/25",
+        info: "bg-[var(--chart-4)]/12 text-[var(--chart-4)] ring-[var(--chart-4)]/25",
         neutral: "bg-muted text-muted-foreground ring-border",
-        default: "bg-primary/10 text-primary ring-primary/20",
-        outline: "text-foreground ring-border",
+        default: "bg-primary/12 text-primary ring-primary/25",
+        outline: "bg-transparent text-foreground ring-border",
       },
     },
     defaultVariants: {

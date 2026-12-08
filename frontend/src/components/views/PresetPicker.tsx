@@ -98,13 +98,13 @@ export function PresetPicker({
       size="lg"
     >
       <ModalBody className="space-y-4 max-h-[70vh] overflow-y-auto">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-sans leading-relaxed" style={{ color: "var(--dim)" }}>
             Start from a curated financial layout or manage your current custom
             view.
           </p>
           <label
-            className="flex items-center gap-2 text-xs cursor-pointer select-none"
+            className="flex items-center gap-2 text-xs font-sans font-medium cursor-pointer select-none"
             style={{ color: "var(--fg-2)" }}
           >
             <input
@@ -118,11 +118,11 @@ export function PresetPicker({
         </div>
 
         {isLoading ? (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="h-24 rounded-xl border animate-pulse"
+                className="h-24 rounded-2xl border animate-pulse"
                 style={{
                   borderColor: "var(--pane-edge)",
                   background: "var(--pane-2)",
@@ -132,7 +132,7 @@ export function PresetPicker({
           </div>
         ) : error ? (
           <div
-            className="rounded-xl border p-4 text-xs space-y-2"
+            className="rounded-2xl border p-4 text-xs font-sans space-y-2.5"
             style={{
               borderColor: "var(--bad)",
               background: "var(--pane-2)",
@@ -140,7 +140,12 @@ export function PresetPicker({
             }}
           >
             <p>Could not load presets.</p>
-            <Button size="sm" variant="outline" onClick={() => refetch()}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => refetch()}
+            >
               Retry
             </Button>
           </div>
@@ -155,7 +160,7 @@ export function PresetPicker({
               return (
                 <div
                   key={preset.id}
-                  className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors"
+                  className="rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:border-[var(--pane-edge-2)]"
                   style={{
                     borderColor: "var(--pane-edge)",
                     background: "var(--pane-2)",
@@ -163,30 +168,39 @@ export function PresetPicker({
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Layers size={15} style={{ color: "var(--accent)" }} />
+                      <span
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                        style={{
+                          background: "var(--accent-soft)",
+                          color: "var(--accent)",
+                        }}
+                        aria-hidden="true"
+                      >
+                        <Layers size={14} />
+                      </span>
                       <h4
                         className="text-sm font-semibold"
                         style={{ color: "var(--fg)" }}
                       >
                         {preset.title}
                       </h4>
-                      <Badge variant="outline" className="font-mono text-[10px]">
+                      <Badge variant="outline" className="text-[11px] font-medium">
                         {preset.slug}
                       </Badge>
                     </div>
-                    <p className="text-xs leading-relaxed" style={{ color: "var(--dim)" }}>
+                    <p className="text-xs font-sans leading-relaxed" style={{ color: "var(--dim)" }}>
                       {preset.description}
                     </p>
                     <div
-                      className="flex flex-wrap items-center gap-2 font-mono text-[10px]"
+                      className="flex flex-wrap items-center gap-2 font-sans text-xs tabular-nums"
                       style={{ color: "var(--fg-2)" }}
                     >
                       <span>{preset.config.widgets.length} widgets</span>
-                      <span>·</span>
-                      <span>range {range}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Range {range}</span>
                       {preset.config.global_filters.currency && (
                         <>
-                          <span>·</span>
+                          <span aria-hidden="true">·</span>
                           <span>{preset.config.global_filters.currency}</span>
                         </>
                       )}
@@ -198,7 +212,7 @@ export function PresetPicker({
                     loading={applyingId === preset.id}
                     disabled={applyingId !== null && applyingId !== preset.id}
                     icon={<Sparkles size={13} />}
-                    className="shrink-0"
+                    className="shrink-0 rounded-xl"
                   >
                     Apply Preset
                   </Button>
@@ -207,14 +221,14 @@ export function PresetPicker({
             })}
           </div>
         ) : (
-          <p className="text-xs font-mono py-4" style={{ color: "var(--dim)" }}>
+          <p className="text-xs font-sans py-4" style={{ color: "var(--dim)" }}>
             No presets available.
           </p>
         )}
 
         {canDeleteActive && activeView && (
           <div
-            className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             style={{
               borderColor: "color-mix(in oklab, var(--bad) 45%, transparent)",
               background: "color-mix(in oklab, var(--bad) 7%, transparent)",
@@ -227,8 +241,11 @@ export function PresetPicker({
               >
                 Delete active custom view ({activeView.title})
               </div>
-              <p className="text-xs" style={{ color: "var(--dim)" }}>
-                Removes <code className="font-mono">{activeView.slug}</code>{" "}
+              <p className="text-xs font-sans leading-relaxed" style={{ color: "var(--dim)" }}>
+                Removes{" "}
+                <span className="font-medium" style={{ color: "var(--fg)" }}>
+                  {activeView.slug}
+                </span>{" "}
                 from your saved workspace views. Your underlying financial
                 records are untouched.
               </p>
@@ -239,7 +256,7 @@ export function PresetPicker({
               onClick={handleDeleteCurrent}
               loading={deleting}
               icon={<Trash2 size={13} />}
-              className="shrink-0"
+              className="shrink-0 rounded-xl"
             >
               Delete Custom View
             </Button>
@@ -247,7 +264,7 @@ export function PresetPicker({
         )}
       </ModalBody>
       <ModalFooter>
-        <Button variant="outline" size="sm" onClick={onClose}>
+        <Button variant="outline" size="sm" className="rounded-xl" onClick={onClose}>
           Close
         </Button>
       </ModalFooter>

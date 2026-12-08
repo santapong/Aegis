@@ -162,7 +162,7 @@ export function AIViewBuilderModal({
   return (
     <Modal open={open} onClose={handleClose} title="Build View with AI" size="lg">
       <ModalBody className="space-y-4 max-h-[72vh] overflow-y-auto">
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Textarea
             label="Describe the money view you want"
             placeholder="e.g. 50/30/20 buckets in THB + 6-month cashflow forecast and top 5 recent expenses"
@@ -170,9 +170,10 @@ export function AIViewBuilderModal({
             onChange={(e) => setPrompt(e.target.value)}
             rows={3}
             disabled={generating || saving}
+            className="rounded-xl"
           />
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] uppercase mr-1" style={{ color: "var(--dim)" }}>
+            <span className="font-sans text-xs font-medium mr-1" style={{ color: "var(--dim)" }}>
               Try:
             </span>
             {EXAMPLE_PROMPTS.map((chip) => (
@@ -181,7 +182,7 @@ export function AIViewBuilderModal({
                 type="button"
                 disabled={generating || saving}
                 onClick={() => handleGenerate(chip)}
-                className="rounded-full border px-2.5 py-1 text-[11px] transition-colors text-left"
+                className="rounded-full border px-3 py-1 font-sans text-xs transition-colors text-left hover:border-[var(--accent)] hover:text-[var(--fg)] disabled:opacity-50"
                 style={{
                   borderColor: "var(--pane-edge)",
                   background: "var(--pane-2)",
@@ -198,6 +199,7 @@ export function AIViewBuilderModal({
           <Button
             type="button"
             size="sm"
+            className="rounded-xl"
             onClick={() => handleGenerate()}
             loading={generating}
             disabled={!prompt.trim() || saving}
@@ -209,14 +211,14 @@ export function AIViewBuilderModal({
 
         {errorMsg && (
           <div
-            className="rounded-lg border p-3 text-xs space-y-1.5"
+            className="rounded-xl border p-3.5 text-xs font-sans space-y-1.5"
             style={{
               borderColor: "var(--bad)",
               background: "color-mix(in oklab, var(--bad) 10%, transparent)",
               color: "var(--fg)",
             }}
           >
-            <p className="font-mono" style={{ color: "var(--bad)" }}>
+            <p className="font-medium" style={{ color: "var(--bad)" }}>
               {errorMsg}
             </p>
             <p style={{ color: "var(--dim)" }}>
@@ -224,7 +226,7 @@ export function AIViewBuilderModal({
               <Link
                 href="/settings"
                 onClick={handleClose}
-                className="underline"
+                className="underline font-medium"
                 style={{ color: "var(--accent)" }}
               >
                 Open Settings
@@ -236,16 +238,25 @@ export function AIViewBuilderModal({
 
         {generatedConfig && (
           <div
-            className="rounded-xl border p-4 space-y-3.5"
+            className="rounded-2xl border p-4 sm:p-5 space-y-4"
             style={{
               borderColor: "var(--pane-edge)",
               background: "var(--pane-2)",
             }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles size={14} style={{ color: "var(--accent)" }} />
-                <span className="text-xs font-semibold" style={{ color: "var(--fg)" }}>
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                  style={{
+                    background: "var(--accent-soft)",
+                    color: "var(--accent)",
+                  }}
+                  aria-hidden="true"
+                >
+                  <Sparkles size={14} />
+                </span>
+                <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--fg)" }}>
                   Draft Preview ({generatedConfig.widgets.length} widgets)
                 </span>
               </div>
@@ -255,7 +266,7 @@ export function AIViewBuilderModal({
                     <CheckCircle2 size={12} /> Valid Schema
                   </Badge>
                 ) : (
-                  <Badge variant="danger" className="gap-1">
+                  <Badge variant="danger" className="gap-1 tabular-nums">
                     <XCircle size={12} /> {validation.errors.length} issue(s)
                   </Badge>
                 ))}
@@ -267,20 +278,21 @@ export function AIViewBuilderModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={saving}
+                className="rounded-xl"
               />
               <Input
                 label="Slug"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                className="font-mono text-xs"
+                className="rounded-xl text-sm"
                 disabled={saving}
               />
             </div>
 
             <div className="flex flex-wrap gap-1.5">
               {generatedConfig.widgets.map((w) => (
-                <Badge key={w.id} variant="outline" className="font-mono text-[10px]">
-                  {w.title} ({w.type})
+                <Badge key={w.id} variant="outline" className="text-[11px] font-medium">
+                  {w.title} · {w.type.replace(/_/g, " ")}
                 </Badge>
               ))}
             </div>
@@ -293,22 +305,26 @@ export function AIViewBuilderModal({
                 setValidation(null);
               }}
               spellCheck={false}
-              className="font-mono text-xs min-h-[200px]"
+              className="font-mono text-xs min-h-[200px] leading-relaxed rounded-xl"
               disabled={saving}
             />
 
             {validation && !validation.valid && validation.errors.length > 0 && (
-              <ul className="space-y-1 font-mono text-xs" style={{ color: "var(--bad)" }}>
+              <ul className="space-y-1.5 font-sans text-xs" style={{ color: "var(--bad)" }}>
                 {validation.errors.map((err, idx) => (
                   <li key={idx}>
-                    {err.loc}: {err.message}
+                    <code className="font-mono text-[11px] font-medium">
+                      {err.loc}
+                    </code>
+                    {": "}
+                    {err.message}
                   </li>
                 ))}
               </ul>
             )}
 
             <label
-              className="flex items-center gap-2 text-xs cursor-pointer select-none"
+              className="flex items-center gap-2 text-xs font-sans font-medium cursor-pointer select-none"
               style={{ color: "var(--fg-2)" }}
             >
               <input
@@ -323,12 +339,13 @@ export function AIViewBuilderModal({
         )}
       </ModalBody>
       <ModalFooter>
-        <Button variant="outline" size="sm" onClick={handleClose} disabled={saving}>
+        <Button variant="outline" size="sm" className="rounded-xl" onClick={handleClose} disabled={saving}>
           Cancel
         </Button>
         {generatedConfig && (
           <Button
             size="sm"
+            className="rounded-xl"
             onClick={handleSaveAndOpen}
             loading={saving}
             disabled={generating || !yamlPreview.trim()}

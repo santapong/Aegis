@@ -62,6 +62,7 @@ export function ViewRenderer({
   if (error) {
     return (
       <Card
+        className="rounded-2xl"
         style={{
           background: "var(--pane)",
           borderColor: "var(--pane-edge)",
@@ -80,13 +81,14 @@ export function ViewRenderer({
           <div className="text-sm font-semibold" style={{ color: "var(--fg)" }}>
             Could not render view
           </div>
-          <p className="text-xs max-w-md font-mono" style={{ color: "var(--dim)" }}>
+          <p className="text-xs max-w-md font-sans leading-relaxed" style={{ color: "var(--dim)" }}>
             {error.message || "An error occurred while rendering widgets."}
           </p>
           {onRetry && (
             <Button
               size="sm"
               variant="outline"
+              className="rounded-xl"
               onClick={onRetry}
               icon={<RefreshCw size={14} />}
             >
@@ -113,6 +115,7 @@ export function ViewRenderer({
   if (!view || view.widgets.length === 0) {
     return (
       <Card
+        className="rounded-2xl"
         style={{
           background: "var(--pane)",
           borderColor: "var(--pane-edge)",
@@ -242,20 +245,36 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
     <div className="max-w-7xl mx-auto space-y-6">
       <PageHead
         eyebrow={
-          <>
-            DSH · {activeSlug ?? "workspace"}
-            {renderedView ? ` · ${renderedView.currency}` : ""}
-          </>
+          <span className="normal-case tracking-normal font-sans text-xs font-medium">
+            Money Workspace
+          </span>
         }
         title={
-          renderedView?.title ?? activeViewSummary?.title ?? "Money Workspace"
+          <span className="inline-flex flex-wrap items-center gap-2.5">
+            <span>
+              {renderedView?.title ?? activeViewSummary?.title ?? "Money Workspace"}
+            </span>
+            {renderedView?.currency && (
+              <Badge
+                variant="neutral"
+                className="px-2.5 py-0.5 text-xs font-medium tabular-nums"
+              >
+                {renderedView.currency}
+              </Badge>
+            )}
+          </span>
         }
         crumb={
-          renderedView?.description ??
-          activeViewSummary?.description ??
-          (renderedView
-            ? `${renderedView.date_range.start} → ${renderedView.date_range.end}`
-            : "Config-driven money views over your recorded activity.")
+          <span
+            className="font-sans text-xs sm:text-sm tabular-nums"
+            style={{ color: "var(--dim)" }}
+          >
+            {renderedView?.description ??
+              activeViewSummary?.description ??
+              (renderedView
+                ? `${renderedView.date_range.start} → ${renderedView.date_range.end}`
+                : "Config-driven money views over your recorded activity.")}
+          </span>
         }
         actions={
           <>
@@ -263,6 +282,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
               <Button
                 variant="outline"
                 size="sm"
+                className="rounded-xl"
                 onClick={() => refetchRender()}
                 loading={renderFetching && !renderLoading}
                 icon={<RefreshCw size={13} />}
@@ -272,10 +292,10 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
             )}
             <Button
               size="sm"
+              className="rounded-xl"
               onClick={toggleAIPanel}
               data-tour-id="ai-advisor"
               icon={<Bot size={14} />}
-              className="font-mono text-[11px] tracking-wide"
             >
               AI Advisor
             </Button>
@@ -285,7 +305,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
 
       {/* View Tab Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-2.5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-2"
         style={{
           background: "var(--pane)",
           borderColor: "var(--pane-edge)",
@@ -298,8 +318,8 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
         >
           {viewsLoading ? (
             <div className="flex items-center gap-2 px-2">
-              <Skeleton width={96} height={30} />
-              <Skeleton width={112} height={30} />
+              <Skeleton width={96} height={32} />
+              <Skeleton width={112} height={32} />
             </div>
           ) : views.length > 0 ? (
             views.map((view) => {
@@ -311,27 +331,31 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => handleSelectSlug(view.slug)}
-                  className="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors border"
-                  style={{
-                    background: isActive ? "var(--accent-soft)" : "transparent",
-                    borderColor: isActive ? "var(--accent)" : "transparent",
-                    color: isActive ? "var(--accent)" : "var(--fg-2)",
-                  }}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-all",
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-[var(--fg-2)] hover:text-[var(--fg)] hover:bg-[var(--pane-2)]"
+                  )}
                 >
                   <span className="truncate max-w-[180px]">{view.title}</span>
                   {view.is_default && (
                     <Badge
-                      variant={isActive ? "default" : "neutral"}
-                      className="px-1.5 py-0 text-[9px] font-mono uppercase"
+                      variant={isActive ? "outline" : "neutral"}
+                      className={cn(
+                        "px-1.5 py-0 text-[10px] font-medium",
+                        isActive &&
+                          "bg-primary-foreground/15 text-primary-foreground ring-primary-foreground/25"
+                      )}
                     >
-                      default
+                      Default
                     </Badge>
                   )}
                 </button>
               );
             })
           ) : (
-            <span className="px-2 font-mono text-xs" style={{ color: "var(--dim)" }}>
+            <span className="px-2.5 font-sans text-xs" style={{ color: "var(--dim)" }}>
               No saved views
             </span>
           )}
@@ -341,7 +365,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           {!initialSlug && activeSlug && (
             <Link
               href={`/views/${encodeURIComponent(activeSlug)}`}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 h-8 text-xs font-mono transition-colors hover:opacity-80"
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3 h-8 text-xs font-sans font-medium transition-colors hover:bg-[var(--pane)]"
               style={{
                 borderColor: "var(--pane-edge)",
                 background: "var(--pane-2)",
@@ -356,6 +380,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           <Button
             size="sm"
             variant="outline"
+            className="rounded-xl"
             onClick={() => setPresetsOpen(true)}
             icon={<Layers size={13} />}
           >
@@ -364,6 +389,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           <Button
             size="sm"
             variant="outline"
+            className="rounded-xl"
             onClick={() => setEditorOpen(true)}
             icon={<FileCode2 size={13} />}
           >
@@ -371,6 +397,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           </Button>
           <Button
             size="sm"
+            className="rounded-xl"
             onClick={() => setAiModalOpen(true)}
             icon={<Sparkles size={13} />}
           >
@@ -382,6 +409,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
       {/* Main View Body */}
       {!viewsLoading && !viewsError && views.length === 0 && !initialSlug ? (
         <Card
+          className="rounded-2xl"
           style={{
             background: "var(--pane)",
             borderColor: "var(--pane-edge)",
@@ -397,6 +425,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="rounded-xl"
                     onClick={() => setPresetsOpen(true)}
                     icon={<Layers size={14} />}
                   >
@@ -405,6 +434,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="rounded-xl"
                     onClick={() => setEditorOpen(true)}
                     icon={<FileCode2 size={14} />}
                   >
@@ -412,6 +442,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                   </Button>
                   <Button
                     size="sm"
+                    className="rounded-xl"
                     onClick={() => setAiModalOpen(true)}
                     icon={<Sparkles size={14} />}
                   >
