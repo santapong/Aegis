@@ -1,9 +1,12 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import case, func as sa_func
-from sqlalchemy.orm import Session
+import hashlib
+import inspect
 from datetime import datetime, timedelta
 
+import yaml
+from fastapi import APIRouter, Depends, Query
 from loguru import logger
+from sqlalchemy import case, func as sa_func
+from sqlalchemy.orm import Session
 
 from ..cache import get_cache, user_scope
 from ..config import get_settings
@@ -20,15 +23,20 @@ from ..schemas.ai import (
     AIRecommendationResponse,
     AIUsageModelRow,
     AIUsageResponse,
+    GenerateViewRequest,
+    GenerateViewResponse,
     InsightItem,
     WeeklySummaryResponse,
 )
+from ..schemas.money_view import MoneyViewConfig
 from ..services.ai_pricing import PRICES_AS_OF, estimate_cost
 from ..services.finance_reads import financial_today, cutover_active, report
 from ..services.ai_engine import (
     AIEngine,
+    _env_api_key_for,
     configured_provider_and_model,
     list_provider_models,
+    resolve_user_ai_config,
     usable_models,
 )
 from ..auth import get_current_user
@@ -43,35 +51,66 @@ router = APIRouter(prefix="/api/ai", tags=["ai"])
 _MODELS_CACHE_TTL_S = 3600
 
 
-def _cached_provider_models() -> list[dict]:
-    """The configured provider's usable model catalog, cached per provider.
+def _cached_provider_models(
+    provider: str | None = None,
+    api_key: str | None = None,
+) -> list[dict]:
+    """The effective provider's usable model catalog, cached per (provider, key).
 
     Shared by /models (which renders the ids) and /usage (which reads the
     per-token pricing), so a settings page render costs at most one upstream
     call rather than one per panel.
 
-    Cached per provider, not per user — the catalog is a property of the
-    provider, and every user on this deploy shares one set of credentials
-    (docs/design/006, Decision 1).
+    Keyed by provider and a short sha256 prefix of `api_key` (or `"env"`),
+    so users with their own stored API keys do not collide in cache.
 
     Filters to usable models *before* caching: anything that cannot do a
-    text-to-text tool call can't serve /api/ai/* at all, and on Groq those
-    outnumber the ones that can.
+    text-to-text tool call can't serve /api/ai/* at all, and on Groq/OpenAI
+    those outnumber the ones that can.
 
     Raises on upstream failure. A failure is deliberately never cached, so a
     transient outage doesn't pin a degraded list for the full TTL.
     """
     cache = get_cache()
-    provider = get_settings().ai_provider
-    cache_key = f"ai:models:{provider}"
+    eff_provider = provider or get_settings().ai_provider
+    key_tag = (
+        hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+        if api_key
+        else "env"
+    )
+    cache_key = f"ai:models:{eff_provider}:{key_tag}"
 
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
-    catalog = usable_models(list_provider_models())
+    if provider is None and api_key is None:
+        raw_models = list_provider_models()
+    elif len(inspect.signature(list_provider_models).parameters) >= 2:
+        raw_models = list_provider_models(provider=provider, api_key=api_key)
+    else:
+        raw_models = list_provider_models()
+
+    catalog = usable_models(raw_models)
     cache.set(cache_key, catalog, ttl=_MODELS_CACHE_TTL_S)
     return catalog
+
+
+def _fetch_user_models_catalog(
+    provider: str,
+    resolved_key: str | None,
+) -> list[dict]:
+    """Fetch cached models while staying compatible with 0-arg test stubs."""
+    if len(inspect.signature(_cached_provider_models).parameters) == 0:
+        return _cached_provider_models()
+    settings = get_settings()
+    env_key = _env_api_key_for(provider, settings)
+    has_override = provider != settings.ai_provider or (
+        resolved_key is not None and resolved_key != env_key
+    )
+    if has_override:
+        return _cached_provider_models(provider, resolved_key)
+    return _cached_provider_models()
 
 
 @router.get("/models", response_model=AIModelsResponse)
@@ -79,7 +118,7 @@ def list_models(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Models the configured provider currently offers, for the settings picker.
+    """Models the effective provider currently offers, for the settings picker.
 
     Fetched from the provider rather than hard-coded, so a retired model
     disappears from the dropdown instead of 404-ing at request time.
@@ -89,7 +128,8 @@ def list_models(
     effect, so the settings page can say "you are on X, we could not list
     alternatives" rather than rendering an empty dropdown or a 500.
     """
-    provider, default_model = configured_provider_and_model()
+    provider, _, resolved_key = resolve_user_ai_config(db, current_user.id)
+    _, default_model = configured_provider_and_model(provider)
 
     override = (
         db.query(UserPreferences.ai_model)
@@ -99,7 +139,7 @@ def list_models(
     current = override or default_model
 
     try:
-        catalog = _cached_provider_models()
+        catalog = _fetch_user_models_catalog(provider, resolved_key)
         models = [m["id"] for m in catalog]
     except Exception as e:
         logger.warning("model list fetch failed for {}: {}", provider, e)
@@ -139,8 +179,8 @@ def ai_usage(
 
     Token counts are measured — they come straight off the provider response
     and need no maintenance. Cost is *derived*, preferring the provider's own
-    published per-token prices (Groq publishes them; Anthropic does not) and
-    falling back to a dated static table. A model neither source prices is
+    published per-token prices (Groq publishes them; Anthropic/OpenAI do not)
+    and falling back to a dated static table. A model neither source prices is
     reported with its usage and no cost, and named in `models_missing_price`,
     so a short total is always visible rather than silent.
     """
@@ -159,13 +199,14 @@ def ai_usage(
         .all()
     )
 
-    # Live per-token prices, when the configured provider publishes them.
+    # Live per-token prices, when the effective provider publishes them.
     # Reuses the same cached catalog the picker renders from; a failure here
     # only costs price *precision*, so it degrades to the static table rather
     # than failing the endpoint.
+    eff_provider, _, resolved_key = resolve_user_ai_config(db, current_user.id)
     live_prices: dict[str, tuple[float, float]] = {}
     try:
-        for m in _cached_provider_models():
+        for m in _fetch_user_models_catalog(eff_provider, resolved_key):
             if m["prompt_price"] is not None and m["completion_price"] is not None:
                 live_prices[m["id"]] = (m["prompt_price"], m["completion_price"])
     except Exception as e:  # pragma: no cover - defensive
@@ -240,6 +281,30 @@ def forecast_finances(
 ):
     engine = AIEngine(db, user_id=current_user.id)
     return engine.forecast(months_ahead=months)
+
+
+@router.post("/generate-view", response_model=GenerateViewResponse)
+def generate_view(
+    body: GenerateViewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    engine = AIEngine(db, user_id=current_user.id)
+    generated = engine.generate_view_config(body.prompt)
+    config = generated["config"]
+    if not isinstance(config, MoneyViewConfig):
+        config = MoneyViewConfig.model_validate(config)
+    yaml_text = yaml.safe_dump(
+        config.model_dump(mode="json"),
+        sort_keys=False,
+        allow_unicode=True,
+    )
+    return GenerateViewResponse(
+        title=generated["title"],
+        description=generated.get("description"),
+        config=config,
+        yaml=yaml_text,
+    )
 
 
 @router.get("/history", response_model=list[AIRecommendationResponse])

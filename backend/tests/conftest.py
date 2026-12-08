@@ -27,6 +27,7 @@ from app.models import (  # noqa: F401
     ai_recommendation, ai_usage, notification, trip, tag, user_preferences,
     user_secret,
     investment,
+    money_view,
 )
 
 # Strict-prefix endpoints (/api/auth/*, /api/ai/*, /api/payments/*, …) carry a

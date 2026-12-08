@@ -48,15 +48,24 @@ def update_preferences(
     current_user: User = Depends(get_current_user),
 ):
     prefs = _get_or_create(db, current_user.id)
+    prev_provider = prefs.ai_provider
     # exclude_unset so a partial PUT doesn't clobber fields the client
     # didn't include in the payload.
     for key, val in data.model_dump(exclude_unset=True).items():
-        # Empty string clears the model override back to the env default.
+        # Empty string clears the override back to the env default.
         # Without this a client that renders "" for "no selection" would
-        # pin the model to a blank string and every AI call would 404.
-        if key == "ai_model" and val == "":
+        # pin the value to a blank string and every AI call would fail.
+        if key in ("ai_model", "ai_provider") and val == "":
             val = None
         setattr(prefs, key, val)
+    # Switching providers invalidates any previous provider's model ID
+    # unless the caller explicitly supplied a new ai_model in the same PUT.
+    if (
+        "ai_provider" in data.model_fields_set
+        and prefs.ai_provider != prev_provider
+        and "ai_model" not in data.model_fields_set
+    ):
+        prefs.ai_model = None
     db.commit()
     db.refresh(prefs)
     return prefs

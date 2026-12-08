@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { capabilitiesAPI } from "@/lib/api";
 import { useAppStore } from "@/stores/app-store";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -55,19 +57,7 @@ interface NavCluster {
  * come straight from the design handoff (galaxy-v2 sidebar spec). Each item
  * has a lucide icon (replaces the prototype's geometric glyphs).
  */
-const clusters: NavCluster[] = [
-  {
-    index: "01",
-    label: "Overview",
-    items: [
-      { href: "/cashflow", label: "Cash planning", code: "CSH", icon: Wallet, k: "" },
-      { href: "/accounts", label: "Tracked accounts", code: "ACC", icon: Wallet, k: "" },
-      { href: "/review", label: "Review & activity", code: "REV", icon: ArrowLeftRight, k: "" },
-      { href: "/", label: "Dashboard", code: "DSH", icon: LayoutDashboard, k: "⌘⇧1", tourId: "sidebar-dashboard" },
-      { href: "/transactions", label: "Unassigned records", code: "TXN", icon: ArrowLeftRight, k: "⌘⇧2", tourId: "sidebar-transactions" },
-      { href: "/reports", label: "Reports", code: "RPT", icon: BarChart3, k: "⌘⇧3" },
-    ],
-  },
+const STATIC_CLUSTERS: NavCluster[] = [
   {
     index: "02",
     label: "Money",
@@ -99,6 +89,82 @@ const clusters: NavCluster[] = [
   },
 ];
 
+function buildOverviewCluster(
+  cashflowWorkspaces: boolean,
+  financeLedger: boolean,
+): NavCluster {
+  const dashboardItem: NavItem = {
+    href: "/",
+    label: "Dashboard",
+    code: "DSH",
+    icon: LayoutDashboard,
+    k: "⌘⇧1",
+    tourId: "sidebar-dashboard",
+  };
+  const transactionsItem: NavItem = {
+    href: "/transactions",
+    label: financeLedger ? "Unassigned records" : "Transactions",
+    code: "TXN",
+    icon: ArrowLeftRight,
+    k: "⌘⇧2",
+    tourId: "sidebar-transactions",
+  };
+  const reportsItem: NavItem = {
+    href: "/reports",
+    label: "Reports",
+    code: "RPT",
+    icon: BarChart3,
+    k: "⌘⇧3",
+  };
+  const cashflowItem: NavItem = {
+    href: "/cashflow",
+    label: "Cash planning",
+    code: "CSH",
+    icon: Wallet,
+    k: "",
+  };
+  const accountsItem: NavItem = {
+    href: "/accounts",
+    label: "Tracked accounts",
+    code: "ACC",
+    icon: Wallet,
+    k: "",
+  };
+  const reviewItem: NavItem = {
+    href: "/review",
+    label: "Review & activity",
+    code: "REV",
+    icon: ArrowLeftRight,
+    k: "",
+  };
+
+  if (financeLedger) {
+    return {
+      index: "01",
+      label: "Overview",
+      items: [
+        ...(cashflowWorkspaces ? [cashflowItem] : []),
+        accountsItem,
+        reviewItem,
+        dashboardItem,
+        transactionsItem,
+        reportsItem,
+      ],
+    };
+  }
+
+  return {
+    index: "01",
+    label: "Overview",
+    items: [
+      dashboardItem,
+      transactionsItem,
+      reportsItem,
+      ...(cashflowWorkspaces ? [cashflowItem] : []),
+    ],
+  };
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   // Discrete selectors — subscribing to the whole store re-renders the
@@ -110,6 +176,23 @@ export function Sidebar() {
   const toggleAIPanel = useAppStore((s) => s.toggleAIPanel);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+
+  const { data: capabilities } = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => capabilitiesAPI.get(),
+    staleTime: 60_000,
+  });
+
+  const clusters = useMemo(
+    () => [
+      buildOverviewCluster(
+        capabilities?.cashflow_workspaces === true,
+        capabilities?.finance_ledger === true,
+      ),
+      ...STATIC_CLUSTERS,
+    ],
+    [capabilities?.cashflow_workspaces, capabilities?.finance_ledger],
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -234,7 +317,11 @@ export function Sidebar() {
           {clusters.map((cluster) => {
             // A collapsed cluster stays open while it holds the active route,
             // so the current location is never hidden from the user.
-            const hasActive = cluster.items.some((i) => i.href === pathname);
+            const isRouteActive = (href: string) =>
+              href === "/"
+                ? pathname === "/" || pathname.startsWith("/views/")
+                : pathname === href;
+            const hasActive = cluster.items.some((i) => isRouteActive(i.href));
             const collapsed =
               sidebarOpen && !hasActive && collapsedClusters.includes(cluster.label);
             return (
@@ -264,7 +351,7 @@ export function Sidebar() {
               <div className="flex flex-col gap-0.5">
                 {cluster.items.map((item) => {
                   const Icon = item.icon;
-                  const isActive = pathname === item.href;
+                  const isActive = isRouteActive(item.href);
                   return (
                     <Link
                       key={item.href}

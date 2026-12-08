@@ -13,6 +13,7 @@ from .trip import Trip, TripStatus
 from .user_preferences import UserPreferences
 from .user_secret import UserSecret
 from .investment import Investment
+from .money_view import MoneyView
 
 __all__ = [
     "User",
@@ -32,6 +33,7 @@ __all__ = [
     "UserPreferences",
     "UserSecret",
     "Investment",
+    "MoneyView",
 ]
 
 from .line_finance import (

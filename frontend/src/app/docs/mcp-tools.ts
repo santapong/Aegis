@@ -124,5 +124,110 @@ export const mcpTools = [
     "group": "trips",
     "effect": "read",
     "source": "backend/app/mcp/tools/trips.py"
+  },
+  {
+    "name": "list_views",
+    "description": "List the user's saved Money Views (creating a default view if none exists) along with available built-in view presets.",
+    "group": "views",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "get_view_config",
+    "description": "Fetch a saved Money View's metadata and YAML or JSON config text by slug.",
+    "group": "views",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "upsert_view_config",
+    "description": "Create or update a Money View from a YAML string (`config_yaml`) or JSON object (`config`). Validates against MoneyViewConfig and returns saved summary + YAML.",
+    "group": "views",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "delete_view",
+    "description": "Delete a saved Money View by slug.",
+    "group": "views",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "preview_view_data",
+    "description": "Render live KPI and chart data for a view config (`config_yaml` or `config`), a saved `slug`, or the user's default view so you can verify computed outputs.",
+    "group": "views",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "apply_view_preset",
+    "description": "Apply a built-in Money View preset by `preset_id`, optionally customizing `slug` or marking it as the default view (`set_default`).",
+    "group": "views",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/views.py"
+  },
+  {
+    "name": "list_savings_goals",
+    "description": "List the authenticated user's savings goals. Optionally filter by category.",
+    "group": "goals_debts",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "create_savings_goal",
+    "description": "Create a new savings goal.",
+    "group": "goals_debts",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "contribute_savings_goal",
+    "description": "Contribute a positive amount toward an existing savings goal.",
+    "group": "goals_debts",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "list_debts",
+    "description": "List the authenticated user's debts ordered by interest rate descending.",
+    "group": "goals_debts",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "create_debt",
+    "description": "Create a new debt record.",
+    "group": "goals_debts",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "update_debt",
+    "description": "Update an existing debt record. Pass debt_id plus fields to change.",
+    "group": "goals_debts",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/goals_debts.py"
+  },
+  {
+    "name": "get_preferences",
+    "description": "Get the authenticated user's non-secret preferences (currency, default_date_range_days, items_per_page, ai_auto_suggestions, ai_provider, ai_model).",
+    "group": "setup",
+    "effect": "read",
+    "source": "backend/app/mcp/tools/setup.py"
+  },
+  {
+    "name": "update_preferences",
+    "description": "Update user preferences (currency, default_date_range_days, items_per_page, ai_auto_suggestions, ai_provider, ai_model). Pass '' to clear ai_provider or ai_model.",
+    "group": "setup",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/setup.py"
+  },
+  {
+    "name": "bulk_setup_workspace",
+    "description": "Validate and atomically bootstrap an Aegis workspace (preferences, budgets, savings_goals, debts, plans, and YAML/JSON views). Set dry_run=true to validate all inputs and inspect the summary without writing to the database.",
+    "group": "setup",
+    "effect": "write",
+    "source": "backend/app/mcp/tools/setup.py"
   }
 ] as const;

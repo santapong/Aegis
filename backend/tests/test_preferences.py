@@ -8,6 +8,7 @@ DEFAULTS = {
     "default_date_range_days": 30,
     "items_per_page": 25,
     "ai_auto_suggestions": True,
+    "ai_provider": None,
     # None = "follow the env default model"; see the AI model picker in
     # docs/design/006-ai-provider-configuration.md.
     "ai_model": None,
@@ -36,6 +37,7 @@ def test_put_preferences_round_trip(client):
         "default_date_range_days": 90,
         "items_per_page": 50,
         "ai_auto_suggestions": False,
+        "ai_provider": "groq",
         "ai_model": "llama-3.3-70b-versatile",
     }
     r = client.put("/api/preferences", json=new_values, headers=headers)
@@ -127,3 +129,62 @@ def test_put_rejects_invalid_values(client):
         "/api/preferences", json={"items_per_page": 0}, headers=headers
     )
     assert r.status_code == 422
+
+    # unknown ai_provider must be rejected
+    r = client.put(
+        "/api/preferences", json={"ai_provider": "unknown-provider"}, headers=headers
+    )
+    assert r.status_code == 422
+
+
+def test_switching_ai_provider_clears_stale_model_and_empty_string_normalizes(client):
+    headers, _ = _register(client, email="prefs6@example.com", username="prefs6")
+
+    # Set provider + model together -> both preserved.
+    r = client.put(
+        "/api/preferences",
+        json={"ai_provider": "openai", "ai_model": "gpt-4.1-mini"},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.json()["ai_provider"] == "openai"
+    assert r.json()["ai_model"] == "gpt-4.1-mini"
+
+    # Re-sending the same provider without ai_model keeps existing model.
+    r = client.put(
+        "/api/preferences",
+        json={"ai_provider": "openai"},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.json()["ai_model"] == "gpt-4.1-mini"
+
+    # Switching provider without supplying ai_model clears stale model.
+    r = client.put(
+        "/api/preferences",
+        json={"ai_provider": "anthropic"},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.json()["ai_provider"] == "anthropic"
+    assert r.json()["ai_model"] is None
+
+    # Supplying both in one PUT updates both instead of clearing.
+    r = client.put(
+        "/api/preferences",
+        json={"ai_provider": "groq", "ai_model": "llama-3.3-70b-versatile"},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.json()["ai_provider"] == "groq"
+    assert r.json()["ai_model"] == "llama-3.3-70b-versatile"
+
+    # Sending "" for ai_provider normalizes to None and clears previous model.
+    r = client.put(
+        "/api/preferences",
+        json={"ai_provider": ""},
+        headers=headers,
+    )
+    assert r.status_code == 200
+    assert r.json()["ai_provider"] is None
+    assert r.json()["ai_model"] is None

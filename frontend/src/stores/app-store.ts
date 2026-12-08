@@ -28,6 +28,8 @@ interface AppSettings {
   /** Model override for the configured AI provider. null = use the server's
    *  env default, which is what an untouched deploy keeps doing. */
   aiModel: string | null;
+  /** Provider override for AI features. null = follow the server default. */
+  aiProvider: string | null;
 }
 
 /** Canonical dashboard widget order — new widgets must be appended here. */
@@ -83,6 +85,7 @@ const defaultSettings: AppSettings = {
   itemsPerPage: 25,
   aiAutoSuggestions: true,
   aiModel: null,
+  aiProvider: null,
 };
 
 function toWire(s: Partial<AppSettings>): Partial<PreferencesPayload> {
@@ -96,6 +99,7 @@ function toWire(s: Partial<AppSettings>): Partial<PreferencesPayload> {
   // null -> "" so the backend clears the override. Sending JSON null would
   // also work, but "" keeps the <select> value and the wire value identical.
   if (s.aiModel !== undefined) out.ai_model = s.aiModel ?? "";
+  if (s.aiProvider !== undefined) out.ai_provider = s.aiProvider ?? "";
   return out;
 }
 
@@ -106,6 +110,7 @@ function fromWire(p: PreferencesPayload): AppSettings {
     itemsPerPage: p.items_per_page,
     aiAutoSuggestions: p.ai_auto_suggestions,
     aiModel: p.ai_model ?? null,
+    aiProvider: p.ai_provider ?? null,
   };
 }
 
@@ -185,13 +190,32 @@ export const useAppStore = create<AppState>()(
         if (typeof s.sidebarOpen === "boolean") out.sidebarOpen = s.sidebarOpen;
         if (typeof s.hasSeenTour === "boolean") out.hasSeenTour = s.hasSeenTour;
         if (s.settings && typeof s.settings === "object") {
-          out.settings = { ...defaultSettings, ...(s.settings as AppSettings) };
+          const persisted = s.settings as Partial<AppSettings>;
+          out.settings = {
+            ...defaultSettings,
+            ...persisted,
+            aiModel: persisted.aiModel ?? null,
+            aiProvider: persisted.aiProvider ?? null,
+          };
         }
         out.theme =
           fromVersion < 2 || !isCosmicTheme(s.theme)
             ? "observatory"
             : s.theme;
         return out;
+      },
+      merge: (persistedState, currentState): AppState => {
+        const persisted = (persistedState ?? {}) as Partial<AppState>;
+        return {
+          ...currentState,
+          ...persisted,
+          settings: {
+            ...currentState.settings,
+            ...(persisted.settings ?? {}),
+            aiModel: persisted.settings?.aiModel ?? null,
+            aiProvider: persisted.settings?.aiProvider ?? null,
+          },
+        };
       },
       partialize: (state) => ({
         sidebarOpen: state.sidebarOpen,

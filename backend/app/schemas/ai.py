@@ -1,7 +1,8 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..models.ai_recommendation import ActionType
+from .money_view import MoneyViewConfig
 
 
 class AIAnalyzeRequest(BaseModel):
@@ -107,3 +108,14 @@ class AIUsageResponse(BaseModel):
     # Date stamp for any figure sourced from the static table.
     prices_as_of: str
     by_model: list[AIUsageModelRow] = []
+
+
+class GenerateViewRequest(BaseModel):
+    prompt: str = Field(..., min_length=3, max_length=1500)
+
+
+class GenerateViewResponse(BaseModel):
+    title: str
+    description: str | None = None
+    config: MoneyViewConfig
+    yaml: str

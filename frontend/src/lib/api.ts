@@ -10,6 +10,15 @@ import type {
   Budget,
   BudgetTemplate,
 } from "@/types";
+import type {
+  CapabilitiesResponse,
+  MoneyViewConfig,
+  MoneyViewResponse,
+  MoneyViewSummary,
+  MoneyViewValidateResponse,
+  RenderedViewResponse,
+  ViewPresetResponse,
+} from "@/types/money-view";
 
 // Same-origin by default — the browser hits `/api/*` and Next.js
 // rewrites (server-side) to BACKEND_INTERNAL_URL. Override with
@@ -106,20 +115,31 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
     try {
       const body = await res.json();
       const raw = body.detail || body.message;
-      detail =
-        typeof raw === "string"
-          ? raw
-          : Array.isArray(raw)
-            ? raw
-                .slice(0, 5)
-                .map((issue: { loc?: (string | number)[]; msg?: string }) => {
-                  const field =
-                    issue.loc?.filter((part) => part !== "body").join(" ") ||
-                    "Field";
-                  return `${field}: ${issue.msg || "Check this value"}`;
-                })
-                .join(". ")
-            : undefined;
+      if (typeof raw === "string") {
+        detail = raw;
+      } else if (Array.isArray(raw)) {
+        detail = raw
+          .slice(0, 5)
+          .map((issue: { loc?: (string | number)[]; msg?: string }) => {
+            const field =
+              issue.loc?.filter((part) => part !== "body").join(" ") || "Field";
+            return `${field}: ${issue.msg || "Check this value"}`;
+          })
+          .join(". ");
+      } else if (raw && typeof raw === "object") {
+        const obj = raw as {
+          message?: unknown;
+          errors?: Array<{ loc?: unknown; message?: unknown }>;
+        };
+        if (Array.isArray(obj.errors) && obj.errors.length > 0) {
+          detail = obj.errors
+            .slice(0, 5)
+            .map((e) => `${String(e.loc ?? "config")}: ${String(e.message ?? "Invalid value")}`)
+            .join(". ");
+        } else if (typeof obj.message === "string") {
+          detail = obj.message;
+        }
+      }
     } catch {}
     throw new APIError(res.status, `API error: ${res.status}`, detail);
   }
@@ -421,6 +441,16 @@ export const aiAPI = {
     fetchJSON(`/api/ai/history/${id}/accept`, { method: "PATCH" }),
   weeklySummary: () => fetchJSON("/api/ai/weekly-summary"),
   insights: () => fetchJSON("/api/ai/insights"),
+  generateView: (prompt: string) =>
+    fetchJSON<{
+      title: string;
+      description?: string | null;
+      config: MoneyViewConfig;
+      yaml: string;
+    }>("/api/ai/generate-view", {
+      method: "POST",
+      body: JSON.stringify({ prompt }),
+    }),
 };
 
 export const reportsAPI = {
@@ -633,6 +663,8 @@ export interface PreferencesPayload {
   ai_auto_suggestions: boolean;
   /** null = follow the server's env default. Send "" to clear an override. */
   ai_model: string | null;
+  /** null = follow the server's env default. Send "" to clear an override. */
+  ai_provider: string | null;
 }
 
 export const preferencesAPI = {
@@ -756,6 +788,117 @@ export const lineFinanceAPI = {
       body: JSON.stringify(body),
     }),
   disconnect: () => fetchDELETE("/api/line-finance/link"),
+};
+
+export const capabilitiesAPI = {
+  get: () => fetchJSON<CapabilitiesResponse>("/api/capabilities"),
+};
+
+export const viewsAPI = {
+  list: () => fetchJSON<MoneyViewSummary[]>("/api/views"),
+  get: (slug: string) =>
+    fetchJSON<MoneyViewResponse>(`/api/views/${encodeURIComponent(slug)}`),
+  create: (payload: {
+    slug: string;
+    title: string;
+    description?: string;
+    is_default?: boolean;
+    config?: MoneyViewConfig;
+    raw?: string;
+    format?: "auto" | "yaml" | "json";
+  }) =>
+    fetchJSON<MoneyViewResponse>("/api/views", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  update: (
+    slug: string,
+    payload: {
+      title?: string;
+      description?: string;
+      is_default?: boolean;
+      config?: MoneyViewConfig;
+      raw?: string;
+      format?: "auto" | "yaml" | "json";
+    },
+  ) =>
+    fetchJSON<MoneyViewResponse>(`/api/views/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  remove: (slug: string) =>
+    fetchJSON<{ deleted: boolean; slug: string }>(
+      `/api/views/${encodeURIComponent(slug)}`,
+      { method: "DELETE" },
+    ),
+  render: (slug: string) =>
+    fetchJSON<RenderedViewResponse>(
+      `/api/views/${encodeURIComponent(slug)}/render`,
+    ),
+  validate: (payload: {
+    config?: Record<string, unknown>;
+    raw?: string;
+    format?: "auto" | "yaml" | "json";
+  }) =>
+    fetchJSON<MoneyViewValidateResponse>("/api/views/validate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  importView: (payload: {
+    slug: string;
+    title: string;
+    description?: string;
+    is_default?: boolean;
+    raw: string;
+    format?: "auto" | "yaml" | "json";
+  }) =>
+    fetchJSON<MoneyViewResponse>("/api/views/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  exportText: async (
+    slug: string,
+    format: "yaml" | "json" = "yaml",
+  ): Promise<string> => {
+    const legacyToken = useAuthStore.getState().token;
+    const res = await fetch(
+      `${API_BASE}/api/views/${encodeURIComponent(slug)}/export?format=${encodeURIComponent(format)}`,
+      {
+        credentials: "include",
+        headers: legacyToken ? { Authorization: `Bearer ${legacyToken}` } : {},
+      },
+    );
+    if (res.status === 401) {
+      notifySessionExpired();
+      useAuthStore.getState().logout();
+      throw new APIError(401, "Session expired");
+    }
+    if (!res.ok) {
+      let detail: string | undefined;
+      try {
+        const body = await res.json();
+        detail = body.detail || body.message;
+      } catch {}
+      throw new APIError(res.status, `View export failed: ${res.status}`, detail);
+    }
+    return res.text();
+  },
+  presets: () => fetchJSON<ViewPresetResponse[]>("/api/views/presets"),
+  applyPreset: (
+    presetId: string,
+    opts?: { slug?: string; set_default?: boolean },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.slug) params.set("slug", opts.slug);
+    if (opts?.set_default !== undefined) {
+      params.set("set_default", String(opts.set_default));
+    }
+    const qs = params.toString();
+    return fetchJSON<MoneyViewResponse>(
+      `/api/views/presets/${encodeURIComponent(presetId)}${qs ? `?${qs}` : ""}`,
+      { method: "POST" },
+    );
+  },
 };
 
 // Shared authenticated request path for explicitly scoped cash-planning contracts.

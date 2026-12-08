@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Mapping
 from datetime import timedelta
 from functools import lru_cache
 from typing import TypedDict
@@ -8,6 +9,7 @@ import anthropic
 from fastapi import HTTPException
 from loguru import logger
 from openai import OpenAI
+from pydantic import ValidationError
 from sqlalchemy import case, func as sa_func
 from sqlalchemy.orm import Session
 
@@ -17,7 +19,12 @@ from ..models.transaction import Transaction, TransactionType
 from ..models.ai_recommendation import AIRecommendation, ActionType
 from ..models.ai_usage import AIUsage
 from ..models.user_preferences import UserPreferences
-from ..models.user_secret import SECRET_AI_PROVIDER_KEY, UserSecret
+from ..models.user_secret import (
+    PROVIDER_SECRET_KEYS,
+    SECRET_AI_PROVIDER_KEY,
+    UserSecret,
+)
+from ..schemas.money_view import MoneyViewConfig
 from .secrets import decrypt
 from .finance_reads import financial_today, cutover_active, report
 
@@ -25,11 +32,11 @@ from .finance_reads import financial_today, cutover_active, report
 # SDK clients hold an httpx connection pool; constructing one per request
 # costs a TLS handshake on every AI call. Cache per credential set so the
 # pool is reused across requests (and across AIEngine instances).
-# Groq (gsk_), Anthropic (sk-ant-), OpenAI-style (sk-) and generic long
-# opaque tokens. Deliberately broad: a false positive costs log readability,
-# a false negative leaks a credential.
+# Groq (gsk_), Anthropic (sk-ant-), OpenAI-style (sk-proj- / sk-) and generic
+# long opaque tokens. Deliberately broad: a false positive costs log
+# readability, a false negative leaks a credential.
 _SECRET_PATTERN = re.compile(
-    r"\b(?:gsk_[A-Za-z0-9]{16,}|sk-ant-[A-Za-z0-9\-_]{16,}|sk-[A-Za-z0-9]{16,})\b"
+    r"\b(?:gsk_[A-Za-z0-9\-_]{16,}|sk-proj-[A-Za-z0-9\-_]{16,}|sk-ant-[A-Za-z0-9\-_]{16,}|sk-[A-Za-z0-9\-_]{16,})\b"
 )
 
 
@@ -128,6 +135,175 @@ FORECAST_TOOL = {
     },
 }
 
+VIEW_CONFIG_TOOL = {
+    "name": "create_money_view",
+    "description": "Create a validated MoneyView dashboard configuration matching the user's request",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "title": {
+                "type": "string",
+                "description": "Concise view title (1-120 characters)",
+            },
+            "description": {
+                "type": "string",
+                "description": "Brief summary of what this view visualizes",
+            },
+            "config": {
+                "type": "object",
+                "properties": {
+                    "schema_version": {"type": "integer", "enum": [1]},
+                    "global_filters": {
+                        "type": "object",
+                        "properties": {
+                            "date_range": {
+                                "description": "Preset ('7d', '30d', '90d', '6m', '12m', 'ytd') or {start, end} YYYY-MM-DD",
+                            },
+                            "currency": {"type": "string"},
+                            "categories": {"type": "array", "items": {"type": "string"}},
+                            "exclude_categories": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                            },
+                            "tags": {"type": "array", "items": {"type": "string"}},
+                            "trip_id": {"type": "string"},
+                            "transaction_type": {
+                                "type": "string",
+                                "enum": ["all", "income", "expense"],
+                            },
+                        },
+                    },
+                    "category_groups": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                        },
+                    },
+                    "layout": {
+                        "type": "object",
+                        "properties": {
+                            "columns": {"type": "integer", "enum": [12]},
+                        },
+                        "required": ["columns"],
+                    },
+                    "widgets": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 12,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "description": "Unique widget id matching ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
+                                },
+                                "title": {"type": "string"},
+                                "subtitle": {"type": "string"},
+                                "type": {
+                                    "type": "string",
+                                    "enum": [
+                                        "kpi_card",
+                                        "bar_chart",
+                                        "line_area_chart",
+                                        "donut_chart",
+                                        "budget_progress",
+                                        "goal_tracker",
+                                        "gantt_timeline",
+                                        "transactions_table",
+                                        "ai_summary",
+                                    ],
+                                },
+                                "span": {"type": "integer", "enum": [4, 6, 8, 12]},
+                                "query": {
+                                    "type": "object",
+                                    "properties": {
+                                        "metric": {
+                                            "type": "string",
+                                            "enum": [
+                                                "total_income",
+                                                "total_expense",
+                                                "net_savings",
+                                                "savings_rate",
+                                                "burn_rate",
+                                                "budget_remaining",
+                                                "debt_total",
+                                                "savings_total",
+                                            ],
+                                        },
+                                        "compare_previous": {"type": "boolean"},
+                                        "group_by": {
+                                            "type": "string",
+                                            "enum": [
+                                                "category",
+                                                "category_group",
+                                                "month",
+                                                "week",
+                                                "tag",
+                                                "trip",
+                                                "budget_vs_actual",
+                                                "debt",
+                                                "investment",
+                                            ],
+                                        },
+                                        "series": {
+                                            "type": "string",
+                                            "enum": [
+                                                "income_vs_expense",
+                                                "net_cashflow",
+                                                "cumulative_balance",
+                                                "forecast_projection",
+                                            ],
+                                        },
+                                        "granularity": {
+                                            "type": "string",
+                                            "enum": ["day", "week", "month"],
+                                        },
+                                        "transaction_type": {
+                                            "type": "string",
+                                            "enum": ["all", "income", "expense"],
+                                        },
+                                        "date_range": {
+                                            "description": "Preset ('7d', '30d', '90d', '6m', '12m', 'ytd') or {start, end} YYYY-MM-DD",
+                                        },
+                                        "categories": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                        "limit": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 100,
+                                        },
+                                        "sort_by": {
+                                            "type": "string",
+                                            "enum": [
+                                                "date_desc",
+                                                "date_asc",
+                                                "amount_desc",
+                                                "amount_asc",
+                                            ],
+                                        },
+                                        "forecast_months": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 24,
+                                        },
+                                        "prompt_focus": {"type": "string"},
+                                    },
+                                },
+                            },
+                            "required": ["id", "title", "type", "span", "query"],
+                        },
+                    },
+                },
+                "required": ["schema_version", "layout", "widgets"],
+            },
+        },
+        "required": ["title", "config"],
+    },
+}
+
 
 def _redact(text: str) -> str:
     """Strip anything that looks like a provider credential from a string.
@@ -147,20 +323,102 @@ def _extract_anthropic_tool_input(response, tool_name: str) -> dict | None:
     return None
 
 
-def configured_provider_and_model() -> tuple[str, str]:
+def _env_api_key_for(provider: str, settings=None) -> str | None:
+    s = settings or get_settings()
+    raw = {
+        "openai": s.openai_api_key,
+        "anthropic": s.anthropic_api_key,
+        "typhoon": s.typhoon_api_key,
+        "groq": s.groq_api_key,
+    }.get(provider, "")
+    return raw or None
+
+
+def configured_provider_and_model(
+    provider_override: str | None = None,
+) -> tuple[str, str]:
     """(provider, env-default model) for the current configuration.
 
     Read by the settings surface so it can show what a deploy falls back to
     when no model override is stored.
     """
     settings = get_settings()
-    provider = settings.ai_provider
+    provider = provider_override or settings.ai_provider
     default_model = {
+        "openai": settings.openai_model,
         "anthropic": settings.ai_model,
         "typhoon": settings.typhoon_model,
         "groq": settings.groq_model,
     }.get(provider, "")
     return provider, default_model
+
+
+def _lookup_user_preferences(
+    db: Session | None, user_id: str | None
+) -> tuple[str | None, str | None]:
+    """Read (ai_provider, ai_model) safely, degrading to (None, None) on DB error."""
+    if db is None or not user_id:
+        return None, None
+    try:
+        row = (
+            db.query(UserPreferences.ai_provider, UserPreferences.ai_model)
+            .filter(UserPreferences.user_id == user_id)
+            .first()
+        )
+    except Exception as e:  # pragma: no cover - defensive
+        logger.warning("preferences lookup failed, using env config: {}", e)
+        return None, None
+    if row is None:
+        return None, None
+    return (row[0] or None), (row[1] or None)
+
+
+def _lookup_stored_secret(
+    db: Session | None, user_id: str | None, provider: str
+) -> str | None:
+    """Resolve stored API key for `provider`, falling back to legacy key slot."""
+    if db is None or not user_id:
+        return None
+    provider_key_name = PROVIDER_SECRET_KEYS.get(provider)
+    key_names = (
+        [provider_key_name, SECRET_AI_PROVIDER_KEY]
+        if provider_key_name
+        else [SECRET_AI_PROVIDER_KEY]
+    )
+    try:
+        rows = (
+            db.query(UserSecret.key_name, UserSecret.encrypted_value)
+            .filter(
+                UserSecret.user_id == user_id,
+                UserSecret.key_name.in_(key_names),
+            )
+            .all()
+        )
+    except Exception as e:  # pragma: no cover - defensive
+        logger.warning("secret lookup failed, using env credential: {}", e)
+        return None
+    by_name = {name: enc for name, enc in rows}
+    for name in key_names:
+        enc = by_name.get(name)
+        if enc:
+            decrypted = decrypt(enc)
+            if decrypted:
+                return decrypted
+    return None
+
+
+def resolve_user_ai_config(
+    db: Session | None, user_id: str | None
+) -> tuple[str, str, str | None]:
+    """Return `(provider, model, api_key)` for `user_id`, degrading safely."""
+    settings = get_settings()
+    pref_provider, pref_model = _lookup_user_preferences(db, user_id)
+    provider, default_model = configured_provider_and_model(pref_provider)
+    model = pref_model or default_model
+    api_key = _lookup_stored_secret(db, user_id, provider) or _env_api_key_for(
+        provider, settings
+    )
+    return provider, model, api_key
 
 
 class ProviderModel(TypedDict):
@@ -188,16 +446,40 @@ def _to_float(value) -> float | None:
         return None
 
 
-def _normalise_openai_model(m) -> ProviderModel:
+_OPENAI_NON_CHAT_TOKENS = (
+    "whisper",
+    "tts",
+    "dall-e",
+    "embedding",
+    "moderation",
+    "realtime",
+    "audio",
+    "transcribe",
+    "sora",
+    "babbage",
+    "davinci",
+    "gpt-image",
+    "chatgpt-image",
+)
+
+
+def _normalise_openai_model(m, provider: str | None = None) -> ProviderModel:
     """Map an OpenAI-compatible model object to our shape.
 
     Groq returns considerably more than the OpenAI spec requires —
-    `supported_features` and a per-token `pricing` block. Typhoon may return
-    neither. Everything here is therefore optional-with-fallback rather than
-    assumed present.
+    `supported_features` and a per-token `pricing` block. Typhoon and OpenAI
+    may return neither. Everything here is therefore optional-with-fallback
+    rather than assumed present, and OpenAI non-chat/non-tool model families
+    are explicitly disqualified by ID.
     """
-    raw = m.model_dump() if hasattr(m, "model_dump") else dict(m)
+    if hasattr(m, "model_dump"):
+        raw = m.model_dump()
+    elif isinstance(m, Mapping):
+        raw = dict(m)
+    else:
+        raw = vars(m)
 
+    model_id = raw.get("id", "")
     features = raw.get("supported_features")
     supports_tools = "tools" in features if isinstance(features, list) else None
 
@@ -213,6 +495,19 @@ def _normalise_openai_model(m) -> ProviderModel:
     else:
         is_text_to_text = None
 
+    if provider == "openai":
+        model_id_lower = model_id.lower()
+        if any(tok in model_id_lower for tok in _OPENAI_NON_CHAT_TOKENS):
+            is_text_to_text = False
+            supports_tools = False
+        elif model_id_lower.startswith(
+            ("gpt-4", "gpt-5", "o3", "o4", "o1", "gpt-3.5", "chatgpt-4o")
+        ):
+            if is_text_to_text is None:
+                is_text_to_text = True
+            if supports_tools is None:
+                supports_tools = True
+
     pricing = raw.get("pricing")
     prompt_price = completion_price = None
     if isinstance(pricing, dict):
@@ -220,7 +515,7 @@ def _normalise_openai_model(m) -> ProviderModel:
         completion_price = _to_float(pricing.get("completion"))
 
     return ProviderModel(
-        id=raw.get("id", ""),
+        id=model_id,
         supports_tools=supports_tools,
         is_text_to_text=is_text_to_text,
         prompt_price=prompt_price,
@@ -228,12 +523,15 @@ def _normalise_openai_model(m) -> ProviderModel:
     )
 
 
-def list_provider_models() -> list[ProviderModel]:
-    """Models the configured provider currently offers, with capability and
+def list_provider_models(
+    provider: str | None = None,
+    api_key: str | None = None,
+) -> list[ProviderModel]:
+    """Models the effective provider currently offers, with capability and
     pricing metadata where the provider publishes it.
 
-    All three providers expose a model-list endpoint — Anthropic natively,
-    Typhoon and Groq through the OpenAI-compatible route already wired above.
+    All four providers expose a model-list endpoint — Anthropic natively,
+    OpenAI, Typhoon and Groq through the OpenAI-compatible route.
     Fetching rather than hard-coding is the point: a retired model disappears
     from the picker instead of 404-ing at request time, which is the failure
     mode that put a dated snapshot in `config.py` in the first place.
@@ -242,38 +540,49 @@ def list_provider_models() -> list[ProviderModel]:
     see `GET /api/ai/models`.
     """
     settings = get_settings()
-    provider = settings.ai_provider
+    eff_provider = provider or settings.ai_provider
     timeout_s = 10.0  # a dropdown must not hang the settings page
 
-    if provider == "anthropic":
-        if not settings.anthropic_api_key:
+    if eff_provider == "anthropic":
+        key = api_key if api_key is not None else settings.anthropic_api_key
+        if not key:
             raise RuntimeError("ANTHROPIC_API_KEY is not set")
-        client = _cached_anthropic_client(settings.anthropic_api_key, timeout_s)
+        client = _cached_anthropic_client(key, timeout_s)
         # Every Claude model on the Messages API supports tool use, and the
         # models endpoint publishes no pricing.
         return [
             ProviderModel(
                 id=m.id,
                 supports_tools=True,
+                is_text_to_text=True,
                 prompt_price=None,
                 completion_price=None,
             )
             for m in client.models.list(limit=100).data
         ]
 
-    if provider == "typhoon":
-        key, base = settings.typhoon_api_key, settings.typhoon_base_url
+    if eff_provider == "openai":
+        key = api_key if api_key is not None else settings.openai_api_key
+        base = settings.openai_base_url
+        env_var = "OPENAI_API_KEY"
+    elif eff_provider == "typhoon":
+        key = api_key if api_key is not None else settings.typhoon_api_key
+        base = settings.typhoon_base_url
         env_var = "TYPHOON_API_KEY"
-    elif provider == "groq":
-        key, base = settings.groq_api_key, settings.groq_base_url
+    elif eff_provider == "groq":
+        key = api_key if api_key is not None else settings.groq_api_key
+        base = settings.groq_base_url
         env_var = "GROQ_API_KEY"
     else:
-        raise RuntimeError(f"Unknown AI_PROVIDER {provider!r}")
+        raise RuntimeError(f"Unknown AI_PROVIDER {eff_provider!r}")
 
     if not key:
         raise RuntimeError(f"{env_var} is not set")
     client = _cached_openai_client(key, base, timeout_s)
-    return [_normalise_openai_model(m) for m in client.models.list().data]
+    return [
+        _normalise_openai_model(m, provider=eff_provider)
+        for m in client.models.list().data
+    ]
 
 
 def usable_models(models: list[ProviderModel]) -> list[ProviderModel]:
@@ -303,16 +612,17 @@ def usable_models(models: list[ProviderModel]) -> list[ProviderModel]:
 class AIEngine:
     """Provider-agnostic AI engine.
 
-    Selects between `anthropic`, `typhoon`, and `groq` via settings.ai_provider.
-    Typhoon and Groq both use the OpenAI-compatible chat-completions API; only
-    the base_url, api key, and default model differ.
+    Selects between `openai`, `anthropic`, `typhoon`, and `groq` via user
+    preferences with fallback to settings.ai_provider. OpenAI, Typhoon, and
+    Groq use the OpenAI-compatible chat-completions API; only the base_url,
+    api key, token-limit param, and default model differ.
     """
 
     def __init__(self, db: Session, user_id: str | None = None):
         settings = get_settings()
         self.db = db
         self.user_id = user_id
-        self.provider = settings.ai_provider
+        self.provider = self._stored_provider_override() or settings.ai_provider
 
         # 30 s is plenty for a single completion under normal load; the
         # SDK default (10 min) lets a hung upstream pin a uvicorn worker
@@ -324,7 +634,16 @@ class AIEngine:
         # the stored key falls straight back to it.
         stored_key = self._stored_provider_key()
 
-        if self.provider == "anthropic":
+        if self.provider == "openai":
+            api_key = stored_key or settings.openai_api_key
+            if not api_key:
+                self._raise_unconfigured("OPENAI_API_KEY")
+            self._anthropic = None
+            self._openai = _cached_openai_client(
+                api_key, settings.openai_base_url, ai_timeout_s
+            )
+            self.model = settings.openai_model
+        elif self.provider == "anthropic":
             api_key = stored_key or settings.anthropic_api_key
             if not api_key:
                 self._raise_unconfigured("ANTHROPIC_API_KEY")
@@ -371,30 +690,18 @@ class AIEngine:
         if override:
             self.model = override
 
+    def _stored_provider_override(self) -> str | None:
+        """The user's chosen provider, or None to follow the env default."""
+        provider, _ = _lookup_user_preferences(self.db, self.user_id)
+        return provider
+
     def _stored_provider_key(self) -> str | None:
         """The operator's stored provider key, or None to use the env value.
 
         Never raises: a broken secrets read must degrade to the env credential
         rather than take down every AI route. Same contract as `_call_tool`.
         """
-        if not self.user_id:
-            return None
-        try:
-            row = (
-                self.db.query(UserSecret.encrypted_value)
-                .filter(
-                    UserSecret.user_id == self.user_id,
-                    UserSecret.key_name == SECRET_AI_PROVIDER_KEY,
-                )
-                .scalar()
-            )
-        except Exception as e:  # pragma: no cover - defensive
-            logger.warning("secret lookup failed, using env credential: {}", e)
-            return None
-        if not row:
-            return None
-        # decrypt() already returns None (and logs) on key mismatch.
-        return decrypt(row) or None
+        return _lookup_stored_secret(self.db, self.user_id, self.provider)
 
     def _stored_model_override(self) -> str | None:
         """The user's chosen model, or None to follow the env default.
@@ -492,7 +799,7 @@ class AIEngine:
                 logger.warning("anthropic tool call failed: {}", _redact(str(e)))
                 return None
 
-        # OpenAI-compatible (typhoon, groq) — function calling
+        # OpenAI & OpenAI-compatible (openai, typhoon, groq) — function calling
         openai_tool = {
             "type": "function",
             "function": {
@@ -501,16 +808,21 @@ class AIEngine:
                 "parameters": tool["input_schema"],
             },
         }
+        token_limit_kwarg = (
+            {"max_completion_tokens": 1024}
+            if self.provider == "openai"
+            else {"max_tokens": 1024}
+        )
         try:
             response = self._openai.chat.completions.create(
                 model=self.model,
-                max_tokens=1024,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_message},
                 ],
                 tools=[openai_tool],
                 tool_choice={"type": "function", "function": {"name": tool["name"]}},
+                **token_limit_kwarg,
             )
             usage = getattr(response, "usage", None)
             self._record_usage(
@@ -734,3 +1046,77 @@ Please forecast my finances for the next {months_ahead} months."""
 
         forecast["months_ahead"] = months_ahead
         return forecast
+
+    def generate_view_config(self, prompt: str) -> dict:
+        """Generate and validate a MoneyViewConfig from a natural-language prompt."""
+        system_prompt = """You design MoneyView dashboard configurations for Aegis personal finance.
+Call the `create_money_view` tool with `title`, optional `description`, and `config` strictly matching this schema:
+
+- `schema_version`: 1
+- `global_filters`:
+  - `date_range`: one of "7d", "30d", "90d", "6m", "12m", "ytd", or {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}
+  - `currency`: optional ISO currency code (max 8 chars)
+  - `categories`: array of category strings
+  - `exclude_categories`: array of category strings
+  - `tags`: array of tag strings
+  - `trip_id`: optional string
+  - `transaction_type`: "all" | "income" | "expense"
+- `category_groups`: optional mapping of group name to list of category names
+- `layout`: {"columns": 12}
+- `widgets`: 1 to 12 items, each with unique `id` matching `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`, `title`, optional `subtitle`, `span` in [4, 6, 8, 12] (rows sum cleanly to 12), `type` in:
+  "kpi_card", "bar_chart", "line_area_chart", "donut_chart", "budget_progress", "goal_tracker", "gantt_timeline", "transactions_table", "ai_summary"
+  and `query` using:
+  - `metric`: "total_income" | "total_expense" | "net_savings" | "savings_rate" | "burn_rate" | "budget_remaining" | "debt_total" | "savings_total"
+  - `compare_previous`: boolean
+  - `group_by`: "category" | "category_group" | "month" | "week" | "tag" | "trip" | "budget_vs_actual" | "debt" | "investment"
+  - `series`: "income_vs_expense" | "net_cashflow" | "cumulative_balance" | "forecast_projection"
+  - `granularity`: "day" | "week" | "month"
+  - `transaction_type`: "all" | "income" | "expense"
+  - `date_range`: optional override preset or {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}
+  - `categories`: array of strings
+  - `limit`: integer 1..100
+  - `sort_by`: "date_desc" | "date_asc" | "amount_desc" | "amount_asc"
+  - `forecast_months`: integer 1..24
+  - `prompt_focus`: optional string for ai_summary widgets
+
+Omit unused optional fields instead of passing null for arrays or objects."""
+
+        user_message = (
+            "Create a MoneyView dashboard configuration for this request:\n\n"
+            f"{prompt.strip()}"
+        )
+        result = self._call_tool(
+            system_prompt, user_message, VIEW_CONFIG_TOOL, operation="generate_view"
+        )
+        if not isinstance(result, dict):
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "error": "ai_generation_failed",
+                    "message": "AI provider did not return a valid view configuration.",
+                },
+            )
+
+        raw_config = result.get("config") if isinstance(result.get("config"), dict) else result
+        try:
+            validated = MoneyViewConfig.model_validate(raw_config)
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "invalid_generated_view",
+                    "message": f"Generated view configuration failed validation: {exc}",
+                },
+            ) from exc
+
+        title = str(result.get("title") or "").strip()[:120] or prompt.strip()[:120] or "Custom Money View"
+        raw_desc = result.get("description")
+        description = str(raw_desc).strip() if raw_desc is not None else None
+        if description == "":
+            description = None
+
+        return {
+            "title": title,
+            "description": description,
+            "config": validated,
+        }

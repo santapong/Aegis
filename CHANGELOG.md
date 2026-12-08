@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Config-driven YAML/JSON Money Views**: Added `money_views` persistence, strict `MoneyViewConfig` v1 validation (`backend/app/schemas/money_view.py`), allowlisted SQLAlchemy aggregation across 9 widget types (`kpi_card`, `bar_chart`, `line_area_chart`, `donut_chart`, `budget_progress`, `goal_tracker`, `gantt_timeline`, `transactions_table`, `ai_summary`), 4 built-in presets, `/api/views/*` CRUD/YAML import/export/render endpoints, dynamic Horizon dashboard & `/views/[slug]` workspace, YAML/JSON drawer editor, and AI view builder (`POST /api/ai/generate-view`).
+- **OpenAI first-class provider**: Added `openai` provider (`OPENAI_API_KEY`, `OPENAI_MODEL=gpt-4.1-mini`, `UserPreferences.ai_provider`, per-provider encrypted keys in `user_secrets`, `sk-proj-*` redaction, `max_completion_tokens`, non-chat model filtering, OpenAI token pricing as of `2026-12`), plus in-app Provider & Key selector in Settings.
+- **MCP v2 agent setup (`aegis-mcp` v2.0.0)**: Added 15 new tools (33 total) for view authoring/preview (`list_views`, `get_view_config`, `upsert_view_config`, `delete_view`, `preview_view_data`, `apply_view_preset`), savings goals & debts (`list_savings_goals`, `create_savings_goal`, `contribute_savings_goal`, `list_debts`, `create_debt`, `update_debt`), preferences, and atomic `bulk_setup_workspace` (with `dry_run` preview), plus `aegis-mcp --check` diagnostics and core `mcp` + `pyyaml` packaging.
+- **Capability-gated core spine**: Added `GET /api/capabilities` so disabled `cashflow` and `finance_ledger`/`line_finance` subsystems stay hidden from sidebar and settings navigation while keeping existing routes/data reversible.
 - Apply Union as Aegis application branding; retire the public Brand Studio page and links while preserving app icons and old-link redirects.
 
 ### Changed

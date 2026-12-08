@@ -42,6 +42,12 @@ class UserPreferences(Base):
     ai_auto_suggestions: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=DEFAULT_AI_AUTO_SUGGESTIONS
     )
+    # Operator's chosen provider & model. NULL means "whatever the env
+    # default is" — a deploy that never touches Settings keeps behaving
+    # as configured via .env.
+    ai_provider: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, default=None
+    )
     # Operator's chosen model for the *currently configured* provider.
     # NULL means "whatever the env default is" — that is the whole point of
     # the nullable: a deploy that never touches the picker keeps behaving

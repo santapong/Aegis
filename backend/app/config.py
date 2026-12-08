@@ -83,8 +83,12 @@ class Settings(BaseSettings):
     # working on upgrade without new config. See services/secrets.py for the
     # rotation consequence.
     secrets_encryption_key: str = ""
-    # AI provider — "anthropic" | "typhoon" | "groq"
-    ai_provider: str = "anthropic"
+    # AI provider — "openai" | "anthropic" | "typhoon" | "groq"
+    ai_provider: str = "openai"
+    # OpenAI
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_model: str = "gpt-4.1-mini"
     # Anthropic
     anthropic_api_key: str = ""
     ai_model: str = "claude-sonnet-4-20250514"
@@ -177,9 +181,9 @@ class Settings(BaseSettings):
         if self.log_format not in ("text", "json"):
             raise ValueError("LOG_FORMAT must be 'text' or 'json'.")
 
-        if self.ai_provider not in ("anthropic", "typhoon", "groq"):
+        if self.ai_provider not in ("openai", "anthropic", "typhoon", "groq"):
             raise ValueError(
-                f"AI_PROVIDER must be one of 'anthropic', 'typhoon', 'groq' (got {self.ai_provider!r})."
+                f"AI_PROVIDER must be one of 'openai', 'anthropic', 'typhoon', 'groq' (got {self.ai_provider!r})."
             )
 
         return self

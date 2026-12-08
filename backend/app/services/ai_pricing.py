@@ -19,11 +19,23 @@ usage with the cost omitted. Never a wrong number.
 from __future__ import annotations
 
 # Bump this whenever the table below is updated.
-PRICES_AS_OF = "2026-08"
+PRICES_AS_OF = "2026-12"
 
 # USD per million tokens: model id -> (input, output).
 # Only needed for providers that publish no pricing of their own.
+# Order longer/more-specific prefixes before shorter ones so prefix lookup
+# matches e.g. "gpt-4.1-mini" before "gpt-4.1".
 _FALLBACK_PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    # OpenAI — https://openai.com/api/pricing/
+    "gpt-5-mini": (0.25, 2.00),
+    "gpt-5": (1.25, 10.00),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4.1-nano": (0.10, 0.40),
+    "gpt-4.1": (2.00, 8.00),
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4o": (2.50, 10.00),
+    "o4-mini": (1.10, 4.40),
+    "o3-mini": (1.10, 4.40),
     # Anthropic — https://platform.claude.com/docs/en/pricing
     "claude-opus-5": (5.00, 25.00),
     "claude-opus-4-8": (5.00, 25.00),

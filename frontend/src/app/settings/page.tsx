@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LineFinanceSettings } from "@/components/line-finance-settings";
 import { motion } from "framer-motion";
 import { useAppStore, COSMIC_THEMES, type CosmicTheme } from "@/stores/app-store";
 import {
   aiAPI,
+  capabilitiesAPI,
   preferencesAPI,
   secretsAPI,
   type AIModelsPayload,
@@ -27,6 +29,20 @@ import { cn } from "@/lib/utils";
 
 /** Must match SECRET_AI_PROVIDER_KEY in backend/app/models/user_secret.py. */
 const AI_PROVIDER_KEY = "ai_provider_key";
+
+const AI_PROVIDER_OPTIONS = [
+  { value: "openai", label: "OpenAI (Recommended)" },
+  { value: "anthropic", label: "Anthropic" },
+  { value: "groq", label: "Groq" },
+  { value: "typhoon", label: "Typhoon" },
+];
+
+const PROVIDER_SECRET_KEYS: Record<string, string> = {
+  openai: "openai_api_key",
+  anthropic: "anthropic_api_key",
+  groq: "groq_api_key",
+  typhoon: "typhoon_api_key",
+};
 
 /** Injected from package.json by next.config.ts. */
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
@@ -106,14 +122,48 @@ export default function SettingsPage() {
   const resetSettings = useAppStore((s) => s.resetSettings);
   const restartTour = useAppStore((s) => s.restartTour);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("appearance");
   const [showReset, setShowReset] = useState(false);
   const [aiModels, setAiModels] = useState<AIModelsPayload | null>(null);
   const [aiUsage, setAiUsage] = useState<AIUsagePayload | null>(null);
+  const [providerSaving, setProviderSaving] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
-  const [apiKeySecret, setApiKeySecret] = useState<SecretStatus | null>(null);
+  const [secretsList, setSecretsList] = useState<SecretStatus[]>([]);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [keySaving, setKeySaving] = useState(false);
+
+  const { data: capabilities } = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => capabilitiesAPI.get(),
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    if (activeTab === "line-finance" && capabilities?.finance_ledger !== true) {
+      setActiveTab("appearance");
+    }
+  }, [activeTab, capabilities?.finance_ledger]);
+
+  const selectedProvider =
+    aiModels?.provider ||
+    settings.aiProvider ||
+    capabilities?.ai_provider ||
+    "openai";
+
+  const activeSecretKeyName =
+    PROVIDER_SECRET_KEYS[selectedProvider] ?? AI_PROVIDER_KEY;
+  const providerSecret =
+    secretsList.find((r) => r.key_name === activeSecretKeyName) ?? null;
+  const legacySecret =
+    secretsList.find((r) => r.key_name === AI_PROVIDER_KEY) ?? null;
+  const apiKeySecret = providerSecret?.configured
+    ? providerSecret
+    : legacySecret?.configured
+      ? legacySecret
+      : providerSecret;
+  const usingLegacySecretFallback =
+    !providerSecret?.configured && Boolean(legacySecret?.configured);
 
   // The catalog is fetched rather than hard-coded so a retired model drops
   // out of the picker instead of 404-ing at request time. The endpoint never
@@ -142,18 +192,43 @@ export default function SettingsPage() {
       .list()
       .then((rows) => {
         if (!cancelled) {
-          setApiKeySecret(
-            rows.find((r) => r.key_name === AI_PROVIDER_KEY) ?? null
-          );
+          setSecretsList(rows);
         }
       })
       .catch(() => {
-        /* leave null — the card renders its loading copy */
+        /* leave empty — the card renders its loading copy */
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const handleProviderChange = async (value: string) => {
+    setProviderSaving(true);
+    try {
+      await preferencesAPI.update({ ai_provider: value });
+      useAppStore.setState((s) => ({
+        settings: { ...s.settings, aiProvider: value },
+      }));
+      setApiKeyDraft("");
+      const [modelsData, secretRows, usageData] = await Promise.all([
+        aiAPI.models(),
+        secretsAPI.list(),
+        aiAPI.usage(),
+      ]);
+      setAiModels(modelsData);
+      setSecretsList(secretRows);
+      setAiUsage(usageData);
+      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+      const label =
+        AI_PROVIDER_OPTIONS.find((opt) => opt.value === value)?.label ?? value;
+      toast.success(`AI provider set to ${label}`);
+    } catch {
+      toast.error("Could not save the AI provider choice");
+    } finally {
+      setProviderSaving(false);
+    }
+  };
 
   const handleModelChange = async (value: string) => {
     const next = value === "" ? null : value;
@@ -187,14 +262,20 @@ export default function SettingsPage() {
     if (!value) return;
     setKeySaving(true);
     try {
-      setApiKeySecret(await secretsAPI.set(AI_PROVIDER_KEY, value));
+      await secretsAPI.set(activeSecretKeyName, value);
       // Clear the draft immediately on success: the plaintext key has no
       // reason to stay in React state once it is stored.
       setApiKeyDraft("");
       // The stored key may unlock a provider the env value could not reach,
       // so the catalog can differ now.
-      setAiModels(await aiAPI.models());
-      toast.success("Provider key saved");
+      const [secretRows, modelsData] = await Promise.all([
+        secretsAPI.list(),
+        aiAPI.models(),
+      ]);
+      setSecretsList(secretRows);
+      setAiModels(modelsData);
+      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+      toast.success(`Provider key saved (${activeSecretKeyName})`);
     } catch {
       toast.error("Could not save the provider key");
     } finally {
@@ -205,8 +286,16 @@ export default function SettingsPage() {
   const handleClearKey = async () => {
     setKeySaving(true);
     try {
-      setApiKeySecret(await secretsAPI.clear(AI_PROVIDER_KEY));
+      const keyToClear = apiKeySecret?.key_name ?? activeSecretKeyName;
+      await secretsAPI.clear(keyToClear);
       setApiKeyDraft("");
+      const [secretRows, modelsData] = await Promise.all([
+        secretsAPI.list(),
+        aiAPI.models(),
+      ]);
+      setSecretsList(secretRows);
+      setAiModels(modelsData);
+      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
       toast.success("Provider key cleared — falling back to the server .env");
     } catch {
       toast.error("Could not clear the provider key");
@@ -252,11 +341,15 @@ export default function SettingsPage() {
           <TabList className="flex w-full flex-wrap sm:inline-flex sm:w-auto">
             <Tab value="appearance">Appearance</Tab>
             <Tab value="preferences">Preferences</Tab>
-            <Tab value="line-finance">LINE finance</Tab>
+            {capabilities?.finance_ledger === true && (
+              <Tab value="line-finance">LINE finance</Tab>
+            )}
             <Tab value="about">About</Tab>
           </TabList>
 
-          <TabPanel value="line-finance"><LineFinanceSettings /></TabPanel>
+          {capabilities?.finance_ledger === true && (
+            <TabPanel value="line-finance"><LineFinanceSettings /></TabPanel>
+          )}
           <TabPanel value="appearance">
             <div className="space-y-6">
               <Card>
@@ -481,6 +574,33 @@ export default function SettingsPage() {
               <Card>
                 <CardContent className="p-6 space-y-3">
                   <div className="aegis-card-head mb-2 pb-0 border-0">
+                    <CodeChip>PRV</CodeChip>
+                    <h3 className="card-title">AI Provider</h3>
+                  </div>
+                  <p
+                    className="text-xs font-mono"
+                    style={{ color: "var(--dim)" }}
+                  >
+                    Select which LLM backend powers AI Advisor, AI Insights, and
+                    the natural-language View Builder.
+                  </p>
+
+                  <Select
+                    label="Provider"
+                    value={selectedProvider}
+                    disabled={
+                      providerSaving ||
+                      (!aiModels && !capabilities && !settings.aiProvider)
+                    }
+                    onChange={(e) => handleProviderChange(e.target.value)}
+                    options={AI_PROVIDER_OPTIONS}
+                  />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="p-6 space-y-3">
+                  <div className="aegis-card-head mb-2 pb-0 border-0">
                     <CodeChip>MDL</CodeChip>
                     <h3 className="card-title">AI Model</h3>
                   </div>
@@ -536,8 +656,9 @@ export default function SettingsPage() {
                     <h3 className="card-title">Provider API Key</h3>
                   </div>
                   <p className="text-xs font-mono" style={{ color: "var(--dim)" }}>
-                    Stored encrypted on the server. Leave unset to use the key
-                    from the server&apos;s <code>.env</code>.
+                    Stored encrypted on the server for{" "}
+                    <code>{activeSecretKeyName}</code>. Leave unset to use the
+                    key from the server&apos;s <code>.env</code>.
                   </p>
 
                   {apiKeySecret?.configured && (
@@ -548,6 +669,9 @@ export default function SettingsPage() {
                           <b style={{ color: "var(--fg)" }}>
                             {apiKeySecret.masked}
                           </b>
+                          {usingLegacySecretFallback && (
+                            <span> (fallback from {AI_PROVIDER_KEY})</span>
+                          )}
                         </>
                       ) : (
                         // "set but unreadable" and "not set" need different
@@ -565,9 +689,11 @@ export default function SettingsPage() {
                     type="password"
                     autoComplete="off"
                     placeholder={
-                      apiKeySecret?.configured
-                        ? "Enter a new key to replace the stored one"
-                        : "Paste your provider API key"
+                      selectedProvider === "openai"
+                        ? "sk-proj-..."
+                        : apiKeySecret?.configured
+                          ? "Enter a new key to replace the stored one"
+                          : "Paste your provider API key"
                     }
                     value={apiKeyDraft}
                     disabled={keySaving}
