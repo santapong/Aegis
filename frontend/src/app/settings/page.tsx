@@ -1017,7 +1017,7 @@ export default function SettingsPage() {
                           }
                         }
                       }}
-                      placeholder="Any model ID, e.g. sol, gpt-6.1-sol, o4-mini, llama3.2"
+                      placeholder="Any model ID, e.g. gpt-4.1-mini, gpt-4o, o4-mini, llama3.2"
                       helperText="Works with newly released, fine-tuned, or local models not yet listed in the catalog."
                       disabled={modelSaving}
                     />

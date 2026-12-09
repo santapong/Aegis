@@ -561,6 +561,23 @@ export function AIViewBuilderModal({
               >
                 Switch Provider / Model
               </Button>
+              {(sessionOverride ||
+                errorMsg.toLowerCase().includes("not available on") ||
+                errorMsg.toLowerCase().includes("model_not_found") ||
+                errorMsg.toLowerCase().includes("does not exist")) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSessionOverride(null);
+                    setErrorMsg(null);
+                  }}
+                  className="rounded-xl h-7 px-2.5 text-xs"
+                >
+                  Reset to Default Model
+                </Button>
+              )}
             </div>
           </div>
         )}

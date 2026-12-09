@@ -1364,6 +1364,77 @@ def _serialize_anthropic_block(block: Any) -> dict[str, Any]:
     return {"type": "text", "text": getattr(block, "text", "")}
 
 
+def _extract_provider_error_details(exc: Exception) -> tuple[str | None, str | None, str]:
+    """Pull structured `(code, message, raw)` from OpenAI/Anthropic SDK exceptions."""
+    raw = str(exc)
+    code: str | None = getattr(exc, "code", None)
+    body = getattr(exc, "body", None)
+    msg: str | None = None
+    if isinstance(body, dict):
+        err = body.get("error")
+        if isinstance(err, dict):
+            code = str(err.get("code") or code or "") or None
+            if err.get("message"):
+                msg = str(err["message"])
+        elif body.get("message"):
+            msg = str(body["message"])
+    if msg is None:
+        m_msg = re.search(r"['\"]message['\"]\s*:\s*(['\"])(.*?)\1", raw)
+        if m_msg:
+            msg = m_msg.group(2)
+    if code is None:
+        m_code = re.search(r"['\"]code['\"]\s*:\s*(['\"])(.*?)\1", raw)
+        if m_code:
+            code = m_code.group(2)
+    return code, msg, raw
+
+
+def _is_fatal_provider_error(exc: Exception) -> bool:
+    """Return True for non-tool errors where toolless fallback would also fail."""
+    status = getattr(exc, "status_code", None)
+    code, _, raw = _extract_provider_error_details(exc)
+    lower = raw.lower()
+    if status in (401, 403, 404, 429):
+        return True
+    if code in ("model_not_found", "invalid_api_key", "insufficient_quota"):
+        return True
+    return any(
+        tok in lower
+        for tok in (
+            "model_not_found",
+            "does not exist",
+            "invalid_api_key",
+            "401 unauthorized",
+            "authentication",
+        )
+    )
+
+
+def _format_provider_error(exc: Exception, provider: str, model: str) -> str:
+    """Format a redacted, actionable error message instead of raw SDK dict repr."""
+    code, msg, raw = _extract_provider_error_details(exc)
+    lower = f"{code or ''} {msg or raw}".lower()
+    if (
+        code == "model_not_found"
+        or "model_not_found" in lower
+        or ("model" in lower and ("does not exist" in lower or "not found" in lower))
+    ):
+        return _redact(
+            f"Model '{model}' is not available on {provider}. "
+            "Select an available model from the dropdown or reset to the default model."
+        )
+    if (
+        code == "invalid_api_key"
+        or "incorrect api key" in lower
+        or "authentication" in lower
+    ):
+        return _redact(
+            f"Authentication failed for {provider}. Check your API key in Settings."
+        )
+    clean = msg or raw
+    return _redact(clean)
+
+
 def _run_anthropic_loop(
     engine: AIEngine,
     system_prompt: str,
@@ -1389,7 +1460,9 @@ def _run_anthropic_loop(
                 status_code=502,
                 detail={
                     "error": "ai_chat_failed",
-                    "message": _redact(str(exc)),
+                    "message": _format_provider_error(
+                        exc, engine.provider, engine.model
+                    ),
                 },
             ) from exc
 
@@ -1517,7 +1590,7 @@ def _run_openai_loop(
                 engine, messages, tools=openai_tools, max_tokens=2048
             )
         except Exception as exc:
-            if round_idx == 0:
+            if round_idx == 0 and not _is_fatal_provider_error(exc):
                 # Graceful fallback when the model/endpoint does not support tool calling:
                 # pre-fetch live 90d summary + views and inject as context without tools.
                 logger.warning(
@@ -1558,7 +1631,9 @@ def _run_openai_loop(
                         status_code=502,
                         detail={
                             "error": "ai_chat_failed",
-                            "message": _redact(str(fb_exc)),
+                            "message": _format_provider_error(
+                                fb_exc, engine.provider, engine.model
+                            ),
                         },
                     ) from fb_exc
 
@@ -1576,7 +1651,9 @@ def _run_openai_loop(
                 status_code=502,
                 detail={
                     "error": "ai_chat_failed",
-                    "message": _redact(str(exc)),
+                    "message": _format_provider_error(
+                        exc, engine.provider, engine.model
+                    ),
                 },
             ) from exc
 

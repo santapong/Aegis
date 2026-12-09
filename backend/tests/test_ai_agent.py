@@ -1003,3 +1003,43 @@ def test_forecast_body_and_query_and_views_preview_and_history_delete(client, mo
     r_del = client.delete(f"/api/ai/history/{rec_id}", headers=headers)
     assert r_del.status_code == 200
     assert client.get("/api/ai/history", headers=headers).json() == []
+
+
+def test_agent_chat_formats_model_not_found_and_auth_cleanly(client, monkeypatch):
+    headers, _ = _register(client, email="agent404@example.com", username="agent404")
+    settings = get_settings()
+    monkeypatch.setattr(settings, "openai_api_key", "sk-proj-testkey1234567890", raising=False)
+
+    calls = {"n": 0}
+
+    def raise_not_found(**_kw):
+        calls["n"] += 1
+        err = RuntimeError(
+            "Error code: 404 - {'error': {'message': 'The model `sol` does not exist or you do not have access to it.', 'type': 'invalid_request_error', 'param': None, 'code': 'model_not_found'}}"
+        )
+        err.status_code = 404  # type: ignore[attr-defined]
+        raise err
+
+    monkeypatch.setattr(
+        ai_engine_module,
+        "_cached_openai_client",
+        lambda *_a, **_k: SimpleNamespace(
+            chat=SimpleNamespace(completions=SimpleNamespace(create=raise_not_found))
+        ),
+    )
+
+    r = client.post(
+        "/api/ai/chat",
+        json={
+            "messages": [{"role": "user", "content": "Hello"}],
+            "provider": "openai",
+            "model": "sol",
+        },
+        headers=headers,
+    )
+    assert r.status_code == 502
+    # Must NOT retry toolless fallback for a 404 model_not_found
+    assert calls["n"] == 1
+    msg = r.json()["detail"]["message"]
+    assert "Model 'sol' is not available on openai." in msg
+    assert "'error': {'message'" not in msg

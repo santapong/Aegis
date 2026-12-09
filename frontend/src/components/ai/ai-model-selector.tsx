@@ -389,7 +389,7 @@ export function AIModelSelector({
                   commitCustomModel();
                 }
               }}
-              placeholder="Any model ID, e.g. sol, gpt-5, o4-mini, llama3.2"
+              placeholder="Any model ID, e.g. gpt-4.1-mini, gpt-4o, o4-mini, llama3.2"
               className={cn(
                 "rounded-xl bg-[var(--pane)]",
                 compact && "h-8 text-xs px-3",
@@ -406,6 +406,24 @@ export function AIModelSelector({
           >
             Apply
           </Button>
+          {model && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setCustomModelDraft("");
+                onChange({
+                  provider: activeProvider,
+                  model: null,
+                  baseUrl: meta.needsBaseUrl ? activeBaseUrl || null : null,
+                });
+              }}
+              className="rounded-xl shrink-0 text-xs"
+            >
+              Reset
+            </Button>
+          )}
         </div>
       </div>
 

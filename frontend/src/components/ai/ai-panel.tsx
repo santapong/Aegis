@@ -68,6 +68,7 @@ interface ChatMessageItem {
 interface InlineErrorState {
   message: string;
   isUnconfigured: boolean;
+  isModelError: boolean;
 }
 
 const STARTER_CHIPS = [
@@ -94,16 +95,22 @@ function makeId(prefix: string): string {
 function toErrorState(err: unknown, fallback: string): InlineErrorState {
   if (err instanceof APIError) {
     const detail = err.detail || err.message || fallback;
+    const lower = detail.toLowerCase();
     const isUnconfigured =
       err.status === 503 ||
       err.code === "ai_not_configured" ||
-      detail.toLowerCase().includes("not set") ||
-      detail.toLowerCase().includes("not configured");
-    return { message: detail, isUnconfigured };
+      lower.includes("not set") ||
+      lower.includes("not configured");
+    const isModelError =
+      lower.includes("model_not_found") ||
+      lower.includes("not available on") ||
+      lower.includes("does not exist");
+    return { message: detail, isUnconfigured, isModelError };
   }
   return {
     message: err instanceof Error ? err.message : fallback,
     isUnconfigured: false,
+    isModelError: false,
   };
 }
 
@@ -204,10 +211,12 @@ function InlineAIErrorBanner({
   error,
   onOpenSettings,
   onOpenSelector,
+  onResetModel,
 }: {
   error: InlineErrorState;
   onOpenSettings: () => void;
   onOpenSelector: () => void;
+  onResetModel?: () => void;
 }) {
   return (
     <div
@@ -228,7 +237,9 @@ function InlineAIErrorBanner({
           <p className="font-semibold" style={{ color: "var(--bad)" }}>
             {error.isUnconfigured
               ? "AI provider needs configuration"
-              : "Request could not be completed"}
+              : error.isModelError
+                ? "Selected model not available"
+                : "Request could not be completed"}
           </p>
           <p className="leading-relaxed" style={{ color: "var(--fg-2)" }}>
             {error.message}
@@ -258,6 +269,17 @@ function InlineAIErrorBanner({
         >
           Switch Provider / Model
         </Button>
+        {onResetModel && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onResetModel}
+            className="rounded-xl h-7 px-2.5 text-xs"
+          >
+            Reset to Default Model
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -1065,6 +1087,14 @@ export function AIPanel() {
                         error={chatError}
                         onOpenSettings={toggleAIPanel}
                         onOpenSelector={() => setSelectorOpen(true)}
+                        onResetModel={
+                          chatError.isModelError || sessionOverride !== null
+                            ? () => {
+                                setSessionOverride(null);
+                                setChatError(null);
+                              }
+                            : undefined
+                        }
                       />
                     )}
                     <div ref={chatEndRef} />
@@ -1170,6 +1200,14 @@ export function AIPanel() {
                       error={insightsError}
                       onOpenSettings={toggleAIPanel}
                       onOpenSelector={() => setSelectorOpen(true)}
+                      onResetModel={
+                        insightsError.isModelError || sessionOverride !== null
+                          ? () => {
+                              setSessionOverride(null);
+                              setInsightsError(null);
+                            }
+                          : undefined
+                      }
                     />
                   )}
 
@@ -1341,6 +1379,14 @@ export function AIPanel() {
                       error={forecastError}
                       onOpenSettings={toggleAIPanel}
                       onOpenSelector={() => setSelectorOpen(true)}
+                      onResetModel={
+                        forecastError.isModelError || sessionOverride !== null
+                          ? () => {
+                              setSessionOverride(null);
+                              setForecastError(null);
+                            }
+                          : undefined
+                      }
                     />
                   )}
 
