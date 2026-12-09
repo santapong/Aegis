@@ -3,13 +3,13 @@ import inspect
 from datetime import datetime, timedelta
 
 import yaml
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from loguru import logger
 from sqlalchemy import case, func as sa_func
 from sqlalchemy.orm import Session
 
 from ..cache import get_cache, user_scope
-from ..config import get_settings
+from ..config import SUPPORTED_AI_PROVIDERS, get_settings
 from ..database import get_db
 from ..models.transaction import Transaction, TransactionType
 from ..models.ai_recommendation import AIRecommendation
@@ -18,25 +18,35 @@ from ..models.user import User
 from ..models.user_preferences import UserPreferences
 from ..schemas.ai import (
     AIAnalyzeRequest,
+    AIForecastRequest,
     AIForecastResponse,
     AIModelsResponse,
     AIRecommendationResponse,
     AIUsageModelRow,
     AIUsageResponse,
+    AgentApplyActionRequest,
+    AgentApplyActionResponse,
+    AgentChatRequest,
+    AgentChatResponse,
     GenerateViewRequest,
     GenerateViewResponse,
     InsightItem,
     WeeklySummaryResponse,
 )
 from ..schemas.money_view import MoneyViewConfig
+from ..services.ai_agent import apply_proposed_action, run_agent_chat
 from ..services.ai_pricing import PRICES_AS_OF, estimate_cost
 from ..services.finance_reads import financial_today, cutover_active, report
 from ..services.ai_engine import (
     AIEngine,
+    _default_base_url_for,
     _env_api_key_for,
+    _lookup_user_ai_prefs,
+    _redact,
     configured_provider_and_model,
     list_provider_models,
     resolve_user_ai_config,
+    resolve_user_ai_runtime,
     usable_models,
 )
 from ..auth import get_current_user
@@ -54,19 +64,13 @@ _MODELS_CACHE_TTL_S = 3600
 def _cached_provider_models(
     provider: str | None = None,
     api_key: str | None = None,
+    base_url: str | None = None,
 ) -> list[dict]:
-    """The effective provider's usable model catalog, cached per (provider, key).
+    """The effective provider's usable model catalog, cached per (provider, key, base_url).
 
     Shared by /models (which renders the ids) and /usage (which reads the
     per-token pricing), so a settings page render costs at most one upstream
     call rather than one per panel.
-
-    Keyed by provider and a short sha256 prefix of `api_key` (or `"env"`),
-    so users with their own stored API keys do not collide in cache.
-
-    Filters to usable models *before* caching: anything that cannot do a
-    text-to-text tool call can't serve /api/ai/* at all, and on Groq/OpenAI
-    those outnumber the ones that can.
 
     Raises on upstream failure. A failure is deliberately never cached, so a
     transient outage doesn't pin a degraded list for the full TTL.
@@ -78,15 +82,29 @@ def _cached_provider_models(
         if api_key
         else "env"
     )
-    cache_key = f"ai:models:{eff_provider}:{key_tag}"
+    clean_base = base_url.strip().rstrip("/") if base_url and base_url.strip() else None
+    if clean_base:
+        base_tag = hashlib.sha256(clean_base.encode("utf-8")).hexdigest()[:8]
+        cache_key = f"ai:models:{eff_provider}:{key_tag}:{base_tag}"
+    else:
+        cache_key = f"ai:models:{eff_provider}:{key_tag}"
 
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
 
-    if provider is None and api_key is None:
+    sig = inspect.signature(list_provider_models)
+    params = sig.parameters
+    accepts_varkw = any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
+    if provider is None and api_key is None and clean_base is None:
         raw_models = list_provider_models()
-    elif len(inspect.signature(list_provider_models).parameters) >= 2:
+    elif accepts_varkw or "base_url" in params:
+        raw_models = list_provider_models(
+            provider=provider, api_key=api_key, base_url=clean_base
+        )
+    elif len(params) >= 2:
         raw_models = list_provider_models(provider=provider, api_key=api_key)
     else:
         raw_models = list_provider_models()
@@ -99,73 +117,119 @@ def _cached_provider_models(
 def _fetch_user_models_catalog(
     provider: str,
     resolved_key: str | None,
+    base_url: str | None = None,
 ) -> list[dict]:
     """Fetch cached models while staying compatible with 0-arg test stubs."""
-    if len(inspect.signature(_cached_provider_models).parameters) == 0:
+    sig = inspect.signature(_cached_provider_models)
+    params = sig.parameters
+    if len(params) == 0:
         return _cached_provider_models()
     settings = get_settings()
     env_key = _env_api_key_for(provider, settings)
-    has_override = provider != settings.ai_provider or (
-        resolved_key is not None and resolved_key != env_key
+    default_base = _default_base_url_for(provider, settings)
+    clean_base = base_url.strip() if base_url and base_url.strip() else None
+    has_base_override = bool(
+        clean_base
+        and (
+            default_base is None
+            or clean_base.rstrip("/") != default_base.rstrip("/")
+        )
+    )
+    has_override = (
+        provider != settings.ai_provider
+        or (resolved_key is not None and resolved_key != env_key)
+        or has_base_override
     )
     if has_override:
+        if has_base_override and (
+            "base_url" in params
+            or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        ):
+            return _cached_provider_models(
+                provider, resolved_key, base_url=clean_base
+            )
         return _cached_provider_models(provider, resolved_key)
     return _cached_provider_models()
 
 
+def _provider_configured(
+    provider: str, api_key: str | None, base_url: str | None
+) -> bool:
+    if provider == "ollama":
+        return True
+    if provider == "custom":
+        return bool(base_url and base_url.strip())
+    return bool(api_key and api_key.strip())
+
+
 @router.get("/models", response_model=AIModelsResponse)
 def list_models(
+    provider: str | None = Query(default=None),
+    base_url: str | None = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """Models the effective provider currently offers, for the settings picker.
 
-    Fetched from the provider rather than hard-coded, so a retired model
-    disappears from the dropdown instead of 404-ing at request time.
-
-    Degrades instead of failing: when the upstream call errors the response
-    carries `stale: true` and a single-entry list containing the model in
-    effect, so the settings page can say "you are on X, we could not list
-    alternatives" rather than rendering an empty dropdown or a 500.
+    Accepts optional `provider` and `base_url` overrides for inspecting an
+    un-saved provider choice without mutating user preferences.
     """
-    provider, _, resolved_key = resolve_user_ai_config(db, current_user.id)
-    _, default_model = configured_provider_and_model(provider)
+    clean_provider = provider.strip().lower() if provider and provider.strip() else None
+    if clean_provider is not None and clean_provider not in SUPPORTED_AI_PROVIDERS:
+        raise HTTPException(
+            status_code=422, detail=f"Unsupported AI provider {provider!r}"
+        )
 
+    eff_provider, _, resolved_key, resolved_base_url = resolve_user_ai_runtime(
+        db,
+        current_user.id,
+        provider_override=clean_provider,
+        base_url_override=base_url,
+    )
+    _, default_model = configured_provider_and_model(eff_provider)
+
+    pref_provider, pref_model, _ = _lookup_user_ai_prefs(db, current_user.id)
     override = (
-        db.query(UserPreferences.ai_model)
-        .filter(UserPreferences.user_id == current_user.id)
-        .scalar()
-    ) or None
+        pref_model
+        if (clean_provider is None or clean_provider == pref_provider)
+        else None
+    )
     current = override or default_model
+    configured = _provider_configured(eff_provider, resolved_key, resolved_base_url)
 
     try:
-        catalog = _fetch_user_models_catalog(provider, resolved_key)
+        catalog = _fetch_user_models_catalog(
+            eff_provider, resolved_key, resolved_base_url
+        )
         models = [m["id"] for m in catalog]
     except Exception as e:
-        logger.warning("model list fetch failed for {}: {}", provider, e)
+        logger.warning("model list fetch failed for {}: {}", eff_provider, _redact(str(e)))
         return AIModelsResponse(
-            provider=provider,
+            provider=eff_provider,
             current=current,
             default=default_model,
             override=override,
             models=[current] if current else [],
             stale=True,
-            error=str(e),
+            error=_redact(str(e)),
+            base_url=resolved_base_url,
+            configured=configured,
+            supported_providers=list(SUPPORTED_AI_PROVIDERS),
         )
 
-    # Keep the in-effect model selectable even if the provider stopped
-    # listing it, otherwise the picker would silently drop the user's
-    # current selection and look like it reset itself.
     if current and current not in models:
         models = [current, *models]
 
     return AIModelsResponse(
-        provider=provider,
+        provider=eff_provider,
         current=current,
         default=default_model,
         override=override,
         models=models,
         stale=False,
+        base_url=resolved_base_url,
+        configured=configured,
+        supported_providers=list(SUPPORTED_AI_PROVIDERS),
     )
 
 
@@ -257,7 +321,13 @@ def analyze_finances(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    engine = AIEngine(db, user_id=current_user.id)
+    engine = AIEngine(
+        db,
+        user_id=current_user.id,
+        provider_override=request.provider,
+        model_override=request.model,
+        base_url_override=request.base_url,
+    )
     recommendations = engine.analyze(
         question=request.question,
         days=request.date_range_days,
@@ -275,12 +345,27 @@ def get_recommendations(
 
 @router.post("/forecast", response_model=AIForecastResponse)
 def forecast_finances(
-    months: int = Query(default=3, ge=1, le=12),
+    months: int = Query(default=3, ge=1, le=24),
+    body: AIForecastRequest | None = Body(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    engine = AIEngine(db, user_id=current_user.id)
-    return engine.forecast(months_ahead=months)
+    months_ahead = (
+        body.months_ahead
+        if body is not None and "months_ahead" in body.model_fields_set
+        else months
+    )
+    engine = AIEngine(
+        db,
+        user_id=current_user.id,
+        provider_override=body.provider if body else None,
+        model_override=body.model if body else None,
+        base_url_override=body.base_url if body else None,
+    )
+    forecast = engine.forecast(months_ahead=months_ahead)
+    forecast.setdefault("provider", engine.provider)
+    forecast.setdefault("model", engine.model)
+    return forecast
 
 
 @router.post("/generate-view", response_model=GenerateViewResponse)
@@ -289,8 +374,18 @@ def generate_view(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    engine = AIEngine(db, user_id=current_user.id)
-    generated = engine.generate_view_config(body.prompt)
+    engine = AIEngine(
+        db,
+        user_id=current_user.id,
+        provider_override=body.provider,
+        model_override=body.model,
+        base_url_override=body.base_url,
+    )
+    generated = engine.generate_view_config(
+        body.prompt,
+        current_config=body.current_config,
+        current_title=body.current_title,
+    )
     config = generated["config"]
     if not isinstance(config, MoneyViewConfig):
         config = MoneyViewConfig.model_validate(config)
@@ -304,7 +399,45 @@ def generate_view(
         description=generated.get("description"),
         config=config,
         yaml=yaml_text,
+        provider=generated.get("provider", engine.provider),
+        model=generated.get("model", engine.model),
     )
+
+
+@router.post("/chat", response_model=AgentChatResponse)
+def agent_chat(
+    body: AgentChatRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    engine = AIEngine(
+        db,
+        user_id=current_user.id,
+        provider_override=body.provider,
+        model_override=body.model,
+        base_url_override=body.base_url,
+    )
+    result = run_agent_chat(
+        engine,
+        body.messages,
+        active_view_slug=body.active_view_slug,
+    )
+    return AgentChatResponse(**result)
+
+
+@router.post("/agent/apply", response_model=AgentApplyActionResponse)
+def agent_apply_action(
+    body: AgentApplyActionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    result = apply_proposed_action(
+        db,
+        current_user.id,
+        body.action_type,
+        body.payload,
+    )
+    return AgentApplyActionResponse(**result)
 
 
 @router.get("/history", response_model=list[AIRecommendationResponse])
@@ -339,6 +472,26 @@ def accept_recommendation(
         rec.accepted = True
         db.commit()
     return {"status": "ok"}
+
+
+@router.delete("/history/{rec_id}")
+def delete_recommendation(
+    rec_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    rec = (
+        db.query(AIRecommendation)
+        .filter(
+            AIRecommendation.id == rec_id, AIRecommendation.user_id == current_user.id
+        )
+        .first()
+    )
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    db.delete(rec)
+    db.commit()
+    return {"status": "deleted", "id": rec_id}
 
 
 @router.get("/weekly-summary", response_model=WeeklySummaryResponse)

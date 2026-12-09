@@ -16,6 +16,11 @@ import {
 } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
+import {
+  AI_PROVIDER_META,
+  AI_PROVIDER_ORDER,
+  getProviderMeta,
+} from "@/components/ai/ai-model-selector";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,19 +49,17 @@ import { cn } from "@/lib/utils";
 /** Must match SECRET_AI_PROVIDER_KEY in backend/app/models/user_secret.py. */
 const AI_PROVIDER_KEY = "ai_provider_key";
 
-const AI_PROVIDER_OPTIONS = [
-  { value: "openai", label: "OpenAI (Recommended)" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "groq", label: "Groq" },
-  { value: "typhoon", label: "Typhoon" },
-];
+const AI_PROVIDER_OPTIONS = AI_PROVIDER_ORDER.map((id) => ({
+  value: id,
+  label:
+    id === "openai"
+      ? `${AI_PROVIDER_META[id].label} (Recommended)`
+      : AI_PROVIDER_META[id].label,
+}));
 
-const PROVIDER_SECRET_KEYS: Record<string, string> = {
-  openai: "openai_api_key",
-  anthropic: "anthropic_api_key",
-  groq: "groq_api_key",
-  typhoon: "typhoon_api_key",
-};
+const PROVIDER_SECRET_KEYS: Record<string, string> = Object.fromEntries(
+  AI_PROVIDER_ORDER.map((id) => [id, AI_PROVIDER_META[id].secretKey]),
+);
 
 /** Injected from package.json by next.config.ts. */
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
@@ -215,6 +218,10 @@ export default function SettingsPage() {
   const [aiUsage, setAiUsage] = useState<AIUsagePayload | null>(null);
   const [providerSaving, setProviderSaving] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
+  const [customModelDraft, setCustomModelDraft] = useState("");
+  const [baseUrlDraft, setBaseUrlDraft] = useState("");
+  const [baseUrlSaving, setBaseUrlSaving] = useState(false);
+  const [baseUrlError, setBaseUrlError] = useState<string | null>(null);
   const [secretsList, setSecretsList] = useState<SecretStatus[]>([]);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [keySaving, setKeySaving] = useState(false);
@@ -236,6 +243,16 @@ export default function SettingsPage() {
     settings.aiProvider ||
     capabilities?.ai_provider ||
     "openai";
+  const selectedProviderMeta = getProviderMeta(selectedProvider);
+
+  useEffect(() => {
+    setCustomModelDraft(aiModels?.override ?? "");
+  }, [aiModels?.override, aiModels?.provider]);
+
+  useEffect(() => {
+    setBaseUrlDraft(aiModels?.base_url ?? settings.aiBaseUrl ?? "");
+    setBaseUrlError(null);
+  }, [selectedProvider, aiModels?.base_url, settings.aiBaseUrl]);
 
   const activeSecretKeyName =
     PROVIDER_SECRET_KEYS[selectedProvider] ?? AI_PROVIDER_KEY;
@@ -293,19 +310,28 @@ export default function SettingsPage() {
     setProviderSaving(true);
     try {
       await preferencesAPI.update({ ai_provider: value });
-      useAppStore.setState((s) => ({
-        settings: { ...s.settings, aiProvider: value },
-      }));
       setApiKeyDraft("");
+      setBaseUrlError(null);
       const [modelsData, secretRows, usageData] = await Promise.all([
         aiAPI.models(),
         secretsAPI.list(),
         aiAPI.usage(),
       ]);
+      useAppStore.setState((s) => ({
+        settings: {
+          ...s.settings,
+          aiProvider: value,
+          aiModel: modelsData.override ?? null,
+          aiBaseUrl: modelsData.base_url ?? null,
+        },
+      }));
       setAiModels(modelsData);
       setSecretsList(secretRows);
       setAiUsage(usageData);
-      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capabilities"] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-models"] }),
+      ]);
       const label =
         AI_PROVIDER_OPTIONS.find((opt) => opt.value === value)?.label ?? value;
       toast.success(`AI provider set to ${label}`);
@@ -317,7 +343,7 @@ export default function SettingsPage() {
   };
 
   const handleModelChange = async (value: string) => {
-    const next = value === "" ? null : value;
+    const next = value.trim() === "" ? null : value.trim();
     setModelSaving(true);
     try {
       // Deliberately NOT `updateSettings` here. That helper fires its PUT
@@ -331,6 +357,7 @@ export default function SettingsPage() {
         settings: { ...s.settings, aiModel: next },
       }));
       setAiModels(await aiAPI.models());
+      await queryClient.invalidateQueries({ queryKey: ["ai-models"] });
       toast.success(
         next ? `AI model set to ${next}` : "AI model reset to server default"
       );
@@ -340,6 +367,60 @@ export default function SettingsPage() {
       toast.error("Could not save the model choice");
     } finally {
       setModelSaving(false);
+    }
+  };
+
+  const handleSaveBaseUrl = async () => {
+    const trimmed = baseUrlDraft.trim().replace(/\/+$/, "");
+    if (
+      trimmed &&
+      !trimmed.startsWith("http://") &&
+      !trimmed.startsWith("https://")
+    ) {
+      setBaseUrlError("Base URL must start with http:// or https://");
+      return;
+    }
+    setBaseUrlError(null);
+    setBaseUrlSaving(true);
+    try {
+      await preferencesAPI.update({ ai_base_url: trimmed });
+      useAppStore.setState((s) => ({
+        settings: { ...s.settings, aiBaseUrl: trimmed || null },
+      }));
+      setAiModels(await aiAPI.models());
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capabilities"] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-models"] }),
+      ]);
+      toast.success(
+        trimmed ? "Endpoint base URL saved" : "Endpoint base URL cleared"
+      );
+    } catch {
+      toast.error("Could not save the endpoint base URL");
+    } finally {
+      setBaseUrlSaving(false);
+    }
+  };
+
+  const handleResetBaseUrl = async () => {
+    setBaseUrlError(null);
+    setBaseUrlSaving(true);
+    try {
+      await preferencesAPI.update({ ai_base_url: "" });
+      setBaseUrlDraft("");
+      useAppStore.setState((s) => ({
+        settings: { ...s.settings, aiBaseUrl: null },
+      }));
+      setAiModels(await aiAPI.models());
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capabilities"] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-models"] }),
+      ]);
+      toast.success("Endpoint base URL reset to provider default");
+    } catch {
+      toast.error("Could not reset the endpoint base URL");
+    } finally {
+      setBaseUrlSaving(false);
     }
   };
 
@@ -360,7 +441,10 @@ export default function SettingsPage() {
       ]);
       setSecretsList(secretRows);
       setAiModels(modelsData);
-      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capabilities"] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-models"] }),
+      ]);
       toast.success(`Provider key saved (${activeSecretKeyName})`);
     } catch {
       toast.error("Could not save the provider key");
@@ -381,7 +465,10 @@ export default function SettingsPage() {
       ]);
       setSecretsList(secretRows);
       setAiModels(modelsData);
-      await queryClient.invalidateQueries({ queryKey: ["capabilities"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["capabilities"] }),
+        queryClient.invalidateQueries({ queryKey: ["ai-models"] }),
+      ]);
       toast.success("Provider key cleared — falling back to the server .env");
     } catch {
       toast.error("Could not clear the provider key");
@@ -777,14 +864,14 @@ export default function SettingsPage() {
               </Card>
 
               <Card className="rounded-2xl">
-                <CardContent className="p-6 space-y-3">
+                <CardContent className="p-6 space-y-4">
                   <SectionHeader icon={Cpu} title="AI Provider" noBorder />
                   <p
                     className="font-sans text-xs sm:text-sm leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
-                    Select which LLM backend powers AI Advisor, AI Insights, and
-                    the natural-language View Builder.
+                    Select which LLM backend powers the AI Agent, AI Insights,
+                    and the natural-language View Builder.
                   </p>
 
                   <Select
@@ -797,18 +884,77 @@ export default function SettingsPage() {
                     onChange={(e) => handleProviderChange(e.target.value)}
                     options={AI_PROVIDER_OPTIONS}
                   />
+
+                  <p className="font-sans text-xs" style={{ color: "var(--dim)" }}>
+                    {selectedProviderMeta.description}
+                  </p>
+
+                  {selectedProviderMeta.needsBaseUrl && (
+                    <div
+                      className="pt-3 border-t space-y-2.5"
+                      style={{ borderColor: "var(--pane-edge)" }}
+                    >
+                      <Input
+                        label="Endpoint Base URL"
+                        value={baseUrlDraft}
+                        onChange={(e) => {
+                          setBaseUrlDraft(e.target.value);
+                          if (baseUrlError) setBaseUrlError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void handleSaveBaseUrl();
+                          }
+                        }}
+                        placeholder={
+                          selectedProviderMeta.baseUrlPlaceholder ??
+                          "https://your-endpoint/v1"
+                        }
+                        error={baseUrlError ?? undefined}
+                        helperText={
+                          selectedProvider === "ollama"
+                            ? "Leave empty to use the server's default Ollama URL, or enter your local/LAN host (e.g. http://localhost:11434/v1)."
+                            : "Enter the base URL of your OpenAI-compatible server (must start with http:// or https://)."
+                        }
+                        disabled={baseUrlSaving}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="rounded-xl"
+                          onClick={() => void handleSaveBaseUrl()}
+                          loading={baseUrlSaving}
+                          disabled={providerSaving}
+                        >
+                          Save URL
+                        </Button>
+                        {(baseUrlDraft || aiModels?.base_url || settings.aiBaseUrl) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="rounded-xl"
+                            onClick={() => void handleResetBaseUrl()}
+                            disabled={baseUrlSaving || providerSaving}
+                          >
+                            Reset
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
               <Card className="rounded-2xl">
-                <CardContent className="p-6 space-y-3">
+                <CardContent className="p-6 space-y-4">
                   <SectionHeader icon={Cpu} title="AI Model" noBorder />
                   <p
                     className="font-sans text-xs sm:text-sm leading-relaxed"
                     style={{ color: "var(--dim)" }}
                   >
                     {aiModels
-                      ? `Provider: ${aiModels.provider}. Listed live from the provider, so retired models drop off automatically.`
+                      ? `Provider: ${selectedProviderMeta.label}. Pick from the catalog or enter any custom model ID.`
                       : "Loading the provider's model list…"}
                   </p>
 
@@ -817,9 +963,9 @@ export default function SettingsPage() {
                       className="font-sans text-xs leading-relaxed"
                       style={{ color: "var(--warn, #e8a85c)" }}
                     >
-                      Could not reach {aiModels.provider} to list models
-                      {aiModels.error ? ` (${aiModels.error})` : ""}. Showing the
-                      model currently in effect only.
+                      Could not reach {selectedProviderMeta.label} to list models
+                      {aiModels.error ? ` (${aiModels.error})` : ""}. You can
+                      still type any custom model ID below.
                     </p>
                   )}
 
@@ -839,12 +985,67 @@ export default function SettingsPage() {
                           ? `Use server default (${aiModels.default})`
                           : "Use server default",
                       },
+                      ...(aiModels?.override &&
+                      !(aiModels.models ?? []).includes(aiModels.override)
+                        ? [
+                            {
+                              value: aiModels.override,
+                              label: `${aiModels.override} (custom)`,
+                            },
+                          ]
+                        : []),
                       ...(aiModels?.models ?? []).map((m) => ({
                         value: m,
                         label: m,
                       })),
                     ]}
                   />
+
+                  <div
+                    className="pt-3 border-t space-y-2.5"
+                    style={{ borderColor: "var(--pane-edge)" }}
+                  >
+                    <Input
+                      label="Custom Model ID"
+                      value={customModelDraft}
+                      onChange={(e) => setCustomModelDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          if (customModelDraft.trim()) {
+                            void handleModelChange(customModelDraft.trim());
+                          }
+                        }
+                      }}
+                      placeholder="Any model ID, e.g. sol, gpt-6.1-sol, o4-mini, llama3.2"
+                      helperText="Works with newly released, fine-tuned, or local models not yet listed in the catalog."
+                      disabled={modelSaving}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        className="rounded-xl"
+                        onClick={() =>
+                          void handleModelChange(customModelDraft.trim())
+                        }
+                        loading={modelSaving}
+                        disabled={!customModelDraft.trim()}
+                      >
+                        Apply Model
+                      </Button>
+                      {aiModels?.override && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-xl"
+                          onClick={() => void handleModelChange("")}
+                          disabled={modelSaving}
+                        >
+                          Use server default
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -852,9 +1053,22 @@ export default function SettingsPage() {
                 <CardContent className="p-6 space-y-3">
                   <SectionHeader icon={KeyRound} title="Provider API Key" noBorder />
                   <p className="font-sans text-xs sm:text-sm leading-relaxed" style={{ color: "var(--dim)" }}>
-                    Stored encrypted on the server for{" "}
-                    <code className="font-mono text-xs">{activeSecretKeyName}</code>. Leave unset to use the
-                    key from the server&apos;s <code className="font-mono text-xs">.env</code>.
+                    {selectedProviderMeta.keyOptional ? (
+                      <>
+                        API key is optional for{" "}
+                        <span className="font-medium" style={{ color: "var(--fg-2)" }}>
+                          {selectedProviderMeta.label}
+                        </span>
+                        . If your local Ollama or OpenAI-compatible server requires a bearer token, it is stored encrypted under{" "}
+                        <code className="font-mono text-xs">{activeSecretKeyName}</code>.
+                      </>
+                    ) : (
+                      <>
+                        Stored encrypted on the server for{" "}
+                        <code className="font-mono text-xs">{activeSecretKeyName}</code>. Leave unset to use the
+                        key from the server&apos;s <code className="font-mono text-xs">.env</code>.
+                      </>
+                    )}
                   </p>
 
                   {apiKeySecret?.configured && (
@@ -885,11 +1099,9 @@ export default function SettingsPage() {
                     type="password"
                     autoComplete="off"
                     placeholder={
-                      selectedProvider === "openai"
-                        ? "sk-proj-..."
-                        : apiKeySecret?.configured
-                          ? "Enter a new key to replace the stored one"
-                          : "Paste your provider API key"
+                      apiKeySecret?.configured
+                        ? "Enter a new key to replace the stored one"
+                        : selectedProviderMeta.placeholder
                     }
                     value={apiKeyDraft}
                     disabled={keySaving}
@@ -1114,9 +1326,7 @@ export default function SettingsPage() {
                       ["Version", APP_VERSION],
                       ["Frontend", "Next.js 15 + React 19 + shadcn/ui"],
                       ["Backend", "FastAPI + SQLAlchemy"],
-                      // Read from the server: this line used to claim
-                      // "Claude (Anthropic)" unconditionally, which is wrong
-                      // on a Groq or Typhoon deploy.
+                      // Read from the server rather than hardcoding a single vendor.
                       [
                         "AI Engine",
                         aiModels

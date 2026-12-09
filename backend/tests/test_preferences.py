@@ -12,6 +12,7 @@ DEFAULTS = {
     # None = "follow the env default model"; see the AI model picker in
     # docs/design/006-ai-provider-configuration.md.
     "ai_model": None,
+    "ai_base_url": None,
 }
 
 
@@ -39,6 +40,7 @@ def test_put_preferences_round_trip(client):
         "ai_auto_suggestions": False,
         "ai_provider": "groq",
         "ai_model": "llama-3.3-70b-versatile",
+        "ai_base_url": None,
     }
     r = client.put("/api/preferences", json=new_values, headers=headers)
     assert r.status_code == 200, r.text
@@ -188,3 +190,51 @@ def test_switching_ai_provider_clears_stale_model_and_empty_string_normalizes(cl
     assert r.status_code == 200
     assert r.json()["ai_provider"] is None
     assert r.json()["ai_model"] is None
+
+
+def test_preferences_ai_base_url_and_new_providers(client):
+    headers, _ = _register(client, email="prefs7@example.com", username="prefs7")
+
+    for provider in ("gemini", "openrouter", "ollama", "custom"):
+        r = client.put(
+            "/api/preferences",
+            json={"ai_provider": provider},
+            headers=headers,
+        )
+        assert r.status_code == 200, r.text
+        assert r.json()["ai_provider"] == provider
+
+    # Valid http:// and https:// URLs normalize trailing slash and persist
+    r_http = client.put(
+        "/api/preferences",
+        json={"ai_provider": "ollama", "ai_base_url": "http://localhost:11434/v1/"},
+        headers=headers,
+    )
+    assert r_http.status_code == 200, r_http.text
+    assert r_http.json()["ai_base_url"] == "http://localhost:11434/v1"
+
+    r_https = client.put(
+        "/api/preferences",
+        json={"ai_provider": "custom", "ai_base_url": "https://gateway.example.com/v1"},
+        headers=headers,
+    )
+    assert r_https.status_code == 200, r_https.text
+    assert r_https.json()["ai_base_url"] == "https://gateway.example.com/v1"
+
+    # Empty string clears ai_base_url back to None
+    r_clear = client.put(
+        "/api/preferences",
+        json={"ai_base_url": ""},
+        headers=headers,
+    )
+    assert r_clear.status_code == 200
+    assert r_clear.json()["ai_base_url"] is None
+
+    # Invalid URL schemes are rejected with 422
+    for bad_url in ("ftp://files.example.com/v1", "not-a-url", "javascript:alert(1)"):
+        r_bad = client.put(
+            "/api/preferences",
+            json={"ai_base_url": bad_url},
+            headers=headers,
+        )
+        assert r_bad.status_code == 422

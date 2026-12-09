@@ -45,21 +45,33 @@ _FALLBACK_PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-6": (3.00, 15.00),
     "claude-haiku-4-5": (1.00, 5.00),
     "claude-fable-5": (10.00, 50.00),
+    # Google Gemini — https://ai.google.dev/gemini-api/docs/pricing
+    "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-2.5-flash": (0.15, 0.60),
+    "gemini-2.0-flash": (0.10, 0.40),
 }
+
+
+def _lookup_table_entry(name: str) -> tuple[float, float] | None:
+    entry = _FALLBACK_PRICES_PER_MTOK.get(name)
+    if entry is not None:
+        return entry
+    for known, prices in _FALLBACK_PRICES_PER_MTOK.items():
+        if name.startswith(known):
+            return prices
+    return None
 
 
 def fallback_price_per_token(model: str) -> tuple[float, float] | None:
     """(input, output) USD per *token* from the static table, or None.
 
     Matches on exact id first, then on a prefix so a dated snapshot
-    (`claude-sonnet-4-6-20251114`) resolves to its alias entry.
+    (`claude-sonnet-4-6-20251114`) resolves to its alias entry, and falls
+    back to the unprefixed suffix when an aggregator id uses `vendor/model`.
     """
-    entry = _FALLBACK_PRICES_PER_MTOK.get(model)
-    if entry is None:
-        for known, prices in _FALLBACK_PRICES_PER_MTOK.items():
-            if model.startswith(known):
-                entry = prices
-                break
+    entry = _lookup_table_entry(model)
+    if entry is None and "/" in model:
+        entry = _lookup_table_entry(model.split("/", 1)[1])
     if entry is None:
         return None
     return entry[0] / 1_000_000, entry[1] / 1_000_000

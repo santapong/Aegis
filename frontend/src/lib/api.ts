@@ -1,6 +1,7 @@
 import { useAuthStore } from "@/stores/auth-store";
 import { useToastStore } from "@/stores/toast-store";
 import type {
+  AIRecommendation,
   NotificationListResponse,
   Notification,
   Transaction,
@@ -31,12 +32,14 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 export class APIError extends Error {
   status: number;
   detail?: string;
+  code?: string;
 
-  constructor(status: number, message: string, detail?: string) {
+  constructor(status: number, message: string, detail?: string, code?: string) {
     super(message);
     this.name = "APIError";
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
 }
 
@@ -112,6 +115,7 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     let detail: string | undefined;
+    let errorCode: string | undefined;
     try {
       const body = await res.json();
       const raw = body.detail || body.message;
@@ -128,9 +132,13 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
           .join(". ");
       } else if (raw && typeof raw === "object") {
         const obj = raw as {
+          error?: unknown;
           message?: unknown;
           errors?: Array<{ loc?: unknown; message?: unknown }>;
         };
+        if (typeof obj.error === "string") {
+          errorCode = obj.error;
+        }
         if (Array.isArray(obj.errors) && obj.errors.length > 0) {
           detail = obj.errors
             .slice(0, 5)
@@ -141,7 +149,7 @@ async function fetchJSON<T>(url: string, init?: RequestInit): Promise<T> {
         }
       }
     } catch {}
-    throw new APIError(res.status, `API error: ${res.status}`, detail);
+    throw new APIError(res.status, `API error: ${res.status}`, detail, errorCode);
   }
   if (res.status === 204) return undefined as T;
   const result = await res.json();
@@ -395,6 +403,56 @@ export interface AIModelsPayload {
   models: string[];
   stale: boolean;
   error: string | null;
+  base_url?: string | null;
+  configured?: boolean;
+  supported_providers?: string[];
+}
+
+export interface AIForecastPayload {
+  projected_balance: number;
+  projected_income: number;
+  projected_expenses: number;
+  months_ahead: number;
+  insights: string[];
+  provider?: string | null;
+  model?: string | null;
+}
+
+export interface AgentChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AgentToolTrace {
+  tool: string;
+  arguments: Record<string, unknown>;
+  summary: string;
+}
+
+export interface AgentProposedAction {
+  id: string;
+  action_type: "create_view" | "create_budget" | "create_goal" | "create_plan";
+  title: string;
+  summary: string;
+  payload: Record<string, unknown>;
+}
+
+export interface AgentChatResponse {
+  reply: string;
+  provider: string;
+  model: string;
+  tool_traces: AgentToolTrace[];
+  proposed_actions: AgentProposedAction[];
+  warnings: string[];
+}
+
+export interface AgentApplyActionResponse {
+  status: "applied";
+  action_type: string;
+  resource_id: string;
+  title: string;
+  slug?: string | null;
+  link: string;
 }
 
 /** Wire shape for GET /api/ai/usage. */
@@ -423,33 +481,100 @@ export interface AIUsagePayload {
   by_model: AIUsageModelRow[];
 }
 
+export interface AIRequestOverrides {
+  provider?: string;
+  model?: string;
+  base_url?: string;
+}
+
 export const aiAPI = {
-  models: () => fetchJSON<AIModelsPayload>("/api/ai/models"),
+  models: (provider?: string, baseUrl?: string) => {
+    const params = new URLSearchParams();
+    if (provider) params.set("provider", provider);
+    if (baseUrl) params.set("base_url", baseUrl);
+    const qs = params.toString();
+    return fetchJSON<AIModelsPayload>(`/api/ai/models${qs ? `?${qs}` : ""}`);
+  },
   usage: (days = 30) => fetchJSON<AIUsagePayload>(`/api/ai/usage?days=${days}`),
-  analyze: (question?: string) =>
-    fetchJSON("/api/ai/analyze", {
+  analyze: (
+    question?: string,
+    opts?: AIRequestOverrides & { date_range_days?: number },
+  ) =>
+    fetchJSON<AIRecommendation[]>("/api/ai/analyze", {
       method: "POST",
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({
+        ...(question !== undefined ? { question } : {}),
+        ...(opts?.date_range_days !== undefined
+          ? { date_range_days: opts.date_range_days }
+          : {}),
+        ...(opts?.provider ? { provider: opts.provider } : {}),
+        ...(opts?.model ? { model: opts.model } : {}),
+        ...(opts?.base_url ? { base_url: opts.base_url } : {}),
+      }),
     }),
-  forecast: (months = 3) =>
-    fetchJSON("/api/ai/forecast", {
+  forecast: (months = 3, opts?: AIRequestOverrides) =>
+    fetchJSON<AIForecastPayload>("/api/ai/forecast", {
       method: "POST",
-      body: JSON.stringify({ months_ahead: months }),
+      body: JSON.stringify({
+        months_ahead: months,
+        ...(opts?.provider ? { provider: opts.provider } : {}),
+        ...(opts?.model ? { model: opts.model } : {}),
+        ...(opts?.base_url ? { base_url: opts.base_url } : {}),
+      }),
     }),
-  history: () => fetchJSON("/api/ai/history"),
+  history: () => fetchJSON<AIRecommendation[]>("/api/ai/history"),
   accept: (id: string) =>
-    fetchJSON(`/api/ai/history/${id}/accept`, { method: "PATCH" }),
+    fetchJSON<{ status: string }>(
+      `/api/ai/history/${encodeURIComponent(id)}/accept`,
+      { method: "PATCH" },
+    ),
+  dismiss: (id: string) =>
+    fetchDELETE(`/api/ai/history/${encodeURIComponent(id)}`),
+  chat: (payload: {
+    messages: AgentChatMessage[];
+    provider?: string;
+    model?: string;
+    base_url?: string;
+    active_view_slug?: string;
+  }) =>
+    fetchJSON<AgentChatResponse>("/api/ai/chat", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  applyAction: (
+    action_type: AgentProposedAction["action_type"],
+    payload: Record<string, unknown>,
+  ) =>
+    fetchJSON<AgentApplyActionResponse>("/api/ai/agent/apply", {
+      method: "POST",
+      body: JSON.stringify({ action_type, payload }),
+    }),
   weeklySummary: () => fetchJSON("/api/ai/weekly-summary"),
   insights: () => fetchJSON("/api/ai/insights"),
-  generateView: (prompt: string) =>
+  generateView: (
+    input:
+      | string
+      | {
+          prompt: string;
+          current_config?: Record<string, unknown> | null;
+          current_title?: string | null;
+          provider?: string;
+          model?: string;
+          base_url?: string;
+        },
+  ) =>
     fetchJSON<{
       title: string;
       description?: string | null;
       config: MoneyViewConfig;
       yaml: string;
+      provider?: string | null;
+      model?: string | null;
     }>("/api/ai/generate-view", {
       method: "POST",
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify(
+        typeof input === "string" ? { prompt: input } : input,
+      ),
     }),
 };
 
@@ -665,6 +790,8 @@ export interface PreferencesPayload {
   ai_model: string | null;
   /** null = follow the server's env default. Send "" to clear an override. */
   ai_provider: string | null;
+  /** null = follow the provider's default URL. Send "" to clear an override. */
+  ai_base_url: string | null;
 }
 
 export const preferencesAPI = {
@@ -841,6 +968,17 @@ export const viewsAPI = {
     format?: "auto" | "yaml" | "json";
   }) =>
     fetchJSON<MoneyViewValidateResponse>("/api/views/validate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  preview: (payload: {
+    title?: string;
+    description?: string;
+    config?: Record<string, unknown>;
+    raw?: string;
+    format?: "auto" | "yaml" | "json";
+  }) =>
+    fetchJSON<RenderedViewResponse>("/api/views/preview", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

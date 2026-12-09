@@ -57,6 +57,11 @@ class UserPreferences(Base):
     ai_model: Mapped[str | None] = mapped_column(
         String(128), nullable=True, default=None
     )
+    # Optional base URL override (used for ollama / custom OpenAI-compatible
+    # servers such as LM Studio, vLLM, LocalAI, or private gateways).
+    ai_base_url: Mapped[str | None] = mapped_column(
+        String(512), nullable=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=datetime.utcnow, nullable=False
     )

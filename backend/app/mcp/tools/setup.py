@@ -9,6 +9,7 @@ from mcp import types
 from sqlalchemy.orm import Session
 
 from ...cache import invalidate_user_all
+from ...config import SUPPORTED_AI_PROVIDERS
 from ...models.budget import Budget
 from ...models.debt import Debt
 from ...models.money_view import MoneyView
@@ -34,12 +35,13 @@ _PREF_FIELDS = frozenset(
         "ai_auto_suggestions",
         "ai_provider",
         "ai_model",
+        "ai_base_url",
     }
 )
 _NON_NULLABLE_PREF_FIELDS = frozenset(
     {"currency", "default_date_range_days", "items_per_page", "ai_auto_suggestions"}
 )
-_VALID_AI_PROVIDERS = ("", "openai", "anthropic", "typhoon", "groq")
+_VALID_AI_PROVIDERS = ("", *SUPPORTED_AI_PROVIDERS)
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
@@ -51,6 +53,7 @@ def _serialize_preferences(prefs: UserPreferences) -> dict[str, Any]:
         "ai_auto_suggestions": prefs.ai_auto_suggestions,
         "ai_provider": getattr(prefs, "ai_provider", None),
         "ai_model": prefs.ai_model,
+        "ai_base_url": getattr(prefs, "ai_base_url", None),
     }
 
 
@@ -76,6 +79,8 @@ def _validate_preferences_payload(raw: Any) -> dict[str, Any]:
         data["currency"] = stripped
     if data.get("ai_model") == "":
         data["ai_model"] = None
+    if data.get("ai_base_url") == "":
+        data["ai_base_url"] = None
 
     if "ai_provider" in raw:
         prov = raw["ai_provider"]

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,11 +32,6 @@ import type {
   MoneyViewSummary,
   RenderedViewResponse,
 } from "@/types/money-view";
-
-const AIPanel = dynamic(
-  () => import("@/components/ai/ai-panel").then((m) => m.AIPanel),
-  { ssr: false },
-);
 
 const SPAN_CLASS: Record<number, string> = {
   4: "lg:col-span-4",
@@ -464,8 +458,6 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           }}
         />
       )}
-
-      <AIPanel />
 
       <ConfigEditorDrawer
         open={editorOpen}

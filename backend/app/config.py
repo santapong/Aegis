@@ -6,6 +6,16 @@ from pydantic_settings import BaseSettings
 
 PLACEHOLDER_JWT_SECRET = "CHANGE-ME-IN-PRODUCTION"
 MIN_JWT_SECRET_LEN = 32
+SUPPORTED_AI_PROVIDERS = (
+    "openai",
+    "anthropic",
+    "gemini",
+    "openrouter",
+    "groq",
+    "typhoon",
+    "ollama",
+    "custom",
+)
 
 
 class Settings(BaseSettings):
@@ -83,7 +93,7 @@ class Settings(BaseSettings):
     # working on upgrade without new config. See services/secrets.py for the
     # rotation consequence.
     secrets_encryption_key: str = ""
-    # AI provider — "openai" | "anthropic" | "typhoon" | "groq"
+    # AI provider — "openai" | "anthropic" | "gemini" | "openrouter" | "groq" | "typhoon" | "ollama" | "custom"
     ai_provider: str = "openai"
     # OpenAI
     openai_api_key: str = ""
@@ -92,6 +102,14 @@ class Settings(BaseSettings):
     # Anthropic
     anthropic_api_key: str = ""
     ai_model: str = "claude-sonnet-4-20250514"
+    # Gemini (OpenAI-compatible endpoint)
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    gemini_model: str = "gemini-2.5-flash"
+    # OpenRouter (OpenAI-compatible aggregator)
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openai/gpt-4.1-mini"
     # Typhoon (OpenAI-compatible — https://api.opentyphoon.ai/v1)
     typhoon_api_key: str = ""
     typhoon_base_url: str = "https://api.opentyphoon.ai/v1"
@@ -100,6 +118,14 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "llama-3.3-70b-versatile"
+    # Ollama (local OpenAI-compatible runtime)
+    ollama_api_key: str = ""
+    ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_model: str = "llama3.2"
+    # Custom OpenAI-compatible server (LM Studio, vLLM, LocalAI, private gateway)
+    custom_ai_api_key: str = ""
+    custom_ai_base_url: str = ""
+    custom_ai_model: str = "gpt-4.1-mini"
 
     # Market data — see backend/app/services/market/. Finnhub is the
     # primary symbol-search provider (US equities + crypto, 60 req/min
@@ -181,9 +207,9 @@ class Settings(BaseSettings):
         if self.log_format not in ("text", "json"):
             raise ValueError("LOG_FORMAT must be 'text' or 'json'.")
 
-        if self.ai_provider not in ("openai", "anthropic", "typhoon", "groq"):
+        if self.ai_provider not in SUPPORTED_AI_PROVIDERS:
             raise ValueError(
-                f"AI_PROVIDER must be one of 'openai', 'anthropic', 'typhoon', 'groq' (got {self.ai_provider!r})."
+                f"AI_PROVIDER must be one of {SUPPORTED_AI_PROVIDERS} (got {self.ai_provider!r})."
             )
 
         return self

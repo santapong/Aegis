@@ -55,7 +55,7 @@ def update_preferences(
         # Empty string clears the override back to the env default.
         # Without this a client that renders "" for "no selection" would
         # pin the value to a blank string and every AI call would fail.
-        if key in ("ai_model", "ai_provider") and val == "":
+        if key in ("ai_model", "ai_provider", "ai_base_url") and val == "":
             val = None
         setattr(prefs, key, val)
     # Switching providers invalidates any previous provider's model ID

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
-from ..config import get_settings
+from ..config import SUPPORTED_AI_PROVIDERS, get_settings
 from ..database import get_db
 from ..models.user import User
 from ..models.user_preferences import UserPreferences
@@ -20,15 +20,17 @@ from ..services.secrets import decrypt
 
 router = APIRouter(prefix="/api/capabilities", tags=["capabilities"])
 
-SUPPORTED_AI_PROVIDERS = ["openai", "anthropic", "groq", "typhoon"]
-
 
 def _env_key_configured(settings, provider: str) -> bool:
     attr_map = {
         "openai": "openai_api_key",
         "anthropic": "anthropic_api_key",
+        "gemini": "gemini_api_key",
+        "openrouter": "openrouter_api_key",
         "groq": "groq_api_key",
         "typhoon": "typhoon_api_key",
+        "ollama": "ollama_api_key",
+        "custom": "custom_ai_api_key",
     }
     attr = attr_map.get(provider)
     if not attr:
@@ -57,6 +59,7 @@ def get_capabilities(
         .first()
     )
     pref_provider = getattr(prefs, "ai_provider", None) if prefs is not None else None
+    pref_base_url = getattr(prefs, "ai_base_url", None) if prefs is not None else None
     effective_provider = (
         str(pref_provider or settings.ai_provider or "openai").strip().lower()
     )
@@ -76,11 +79,18 @@ def get_capabilities(
         or (effective_provider == "openai" and has_generic_ai_secret)
     )
 
-    ai_configured = bool(
-        _env_key_configured(settings, effective_provider)
-        or has_active_provider_secret
-        or has_generic_ai_secret
-    )
+    if effective_provider == "ollama":
+        ai_configured = True
+    elif effective_provider == "custom":
+        ai_configured = bool(
+            (str(pref_base_url or "") or str(settings.custom_ai_base_url or "")).strip()
+        )
+    else:
+        ai_configured = bool(
+            _env_key_configured(settings, effective_provider)
+            or has_active_provider_secret
+            or has_generic_ai_secret
+        )
 
     return CapabilitiesResponse(
         cashflow_workspaces=bool(settings.cashflow_workspaces_enabled),

@@ -46,6 +46,14 @@ class PresetApplyRequest(BaseModel):
     set_default: bool | None = None
 
 
+class MoneyViewPreviewRequest(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    config: MoneyViewConfig | None = None
+    raw: str | None = None
+    format: Literal["auto", "yaml", "json"] = "auto"
+
+
 def _resolve_config_from_request(req: MoneyViewUpsertRequest) -> MoneyViewConfig:
     if req.raw is not None:
         ok, cfg, errors = validate_view_input(raw=req.raw, fmt=req.format)
@@ -233,6 +241,23 @@ def create_view(
         is_default=is_default,
     )
     return serialize_view_response(view)
+
+
+@router.post("/preview", response_model=RenderedViewResponse)
+def preview_view(
+    req: MoneyViewPreviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cfg = _resolve_config_from_request(req)
+    rendered = render_view_config(db, current_user.id, cfg)
+    title = (req.title or "").strip()[:120] or "Preview"
+    return RenderedViewResponse(
+        slug="preview",
+        title=title,
+        description=req.description,
+        **rendered,
+    )
 
 
 @router.get("/{slug}", response_model=MoneyViewResponse)

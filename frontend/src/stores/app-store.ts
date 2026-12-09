@@ -20,7 +20,7 @@ function isCosmicTheme(v: unknown): v is CosmicTheme {
   return typeof v === "string" && (COSMIC_THEMES as readonly string[]).includes(v);
 }
 
-interface AppSettings {
+export interface AppSettings {
   currency: string;
   defaultDateRangeDays: number;
   itemsPerPage: number;
@@ -30,6 +30,8 @@ interface AppSettings {
   aiModel: string | null;
   /** Provider override for AI features. null = follow the server default. */
   aiProvider: string | null;
+  /** Custom OpenAI-compatible or Ollama endpoint URL override. */
+  aiBaseUrl: string | null;
 }
 
 /** Canonical dashboard widget order — new widgets must be appended here. */
@@ -86,6 +88,7 @@ const defaultSettings: AppSettings = {
   aiAutoSuggestions: true,
   aiModel: null,
   aiProvider: null,
+  aiBaseUrl: null,
 };
 
 function toWire(s: Partial<AppSettings>): Partial<PreferencesPayload> {
@@ -100,6 +103,7 @@ function toWire(s: Partial<AppSettings>): Partial<PreferencesPayload> {
   // also work, but "" keeps the <select> value and the wire value identical.
   if (s.aiModel !== undefined) out.ai_model = s.aiModel ?? "";
   if (s.aiProvider !== undefined) out.ai_provider = s.aiProvider ?? "";
+  if (s.aiBaseUrl !== undefined) out.ai_base_url = s.aiBaseUrl ?? "";
   return out;
 }
 
@@ -111,6 +115,7 @@ function fromWire(p: PreferencesPayload): AppSettings {
     aiAutoSuggestions: p.ai_auto_suggestions,
     aiModel: p.ai_model ?? null,
     aiProvider: p.ai_provider ?? null,
+    aiBaseUrl: p.ai_base_url ?? null,
   };
 }
 
@@ -196,6 +201,7 @@ export const useAppStore = create<AppState>()(
             ...persisted,
             aiModel: persisted.aiModel ?? null,
             aiProvider: persisted.aiProvider ?? null,
+            aiBaseUrl: persisted.aiBaseUrl ?? null,
           };
         }
         out.theme =
@@ -214,6 +220,7 @@ export const useAppStore = create<AppState>()(
             ...(persisted.settings ?? {}),
             aiModel: persisted.settings?.aiModel ?? null,
             aiProvider: persisted.settings?.aiProvider ?? null,
+            aiBaseUrl: persisted.settings?.aiBaseUrl ?? null,
           },
         };
       },

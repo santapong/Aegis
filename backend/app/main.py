@@ -199,10 +199,18 @@ def _ai_configured(s) -> bool:
         return bool(s.openai_api_key)
     if s.ai_provider == "anthropic":
         return bool(s.anthropic_api_key)
+    if s.ai_provider == "gemini":
+        return bool(s.gemini_api_key)
+    if s.ai_provider == "openrouter":
+        return bool(s.openrouter_api_key)
     if s.ai_provider == "typhoon":
         return bool(s.typhoon_api_key)
     if s.ai_provider == "groq":
         return bool(s.groq_api_key)
+    if s.ai_provider == "ollama":
+        return True
+    if s.ai_provider == "custom":
+        return bool(s.custom_ai_base_url)
     return False
 
 

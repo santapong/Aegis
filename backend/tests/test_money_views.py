@@ -784,7 +784,7 @@ def test_views_per_user_isolation(client):
 
 
 def test_capabilities_endpoint(client, monkeypatch):
-    from app.config import get_settings
+    from app.config import SUPPORTED_AI_PROVIDERS, get_settings
 
     assert client.get("/api/capabilities").status_code in (401, 403)
 
@@ -806,7 +806,7 @@ def test_capabilities_endpoint(client, monkeypatch):
         "ai_provider": "anthropic",
         "ai_configured": False,
         "openai_configured": False,
-        "supported_ai_providers": ["openai", "anthropic", "groq", "typhoon"],
+        "supported_ai_providers": list(SUPPORTED_AI_PROVIDERS),
     }
 
     # Enabling openai_api_key flips openai_configured without leaking key

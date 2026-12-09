@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { Sidebar } from "@/components/ui/sidebar";
 import { StatusBar } from "@/components/ui/status-bar";
 import { safeAuthReturn } from "@/lib/auth-return";
+
+const AIPanel = dynamic(
+  () => import("@/components/ai/ai-panel").then((m) => m.AIPanel),
+  { ssr: false },
+);
 
 const AUTH_PAGES = ["/login", "/register"];
 const PUBLIC_PAGES = ["/welcome", "/landing", "/docs", "/demo"];
@@ -91,6 +97,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </main>
         {!["/cashflow", "/accounts", "/review"].includes(pathname) && <StatusBar />}
       </div>
+      <AIPanel />
     </div>
   );
 }
