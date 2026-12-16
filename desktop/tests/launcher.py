@@ -18,13 +18,18 @@ if len(sys.argv) == 2:
     <allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
   </policy>
 </busconfig>""")
-        wayland = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         env = dict(os.environ, HOME=td, XDG_DATA_HOME=td + "/.local/share",
                    GTK_USE_PORTAL="0", GDK_DEBUG="no-portals", GIO_USE_VFS="local",
-                   WAYLAND_DISPLAY=str(wayland), XDG_RUNTIME_DIR=td,
+                   XDG_RUNTIME_DIR=td,
                    XDG_CONFIG_HOME=td + "/.config", XDG_CACHE_HOME=td + "/.cache",
                    GSETTINGS_BACKEND="memory", GTK_A11Y="none", NO_AT_BRIDGE="1",
                    PATH=str(prefix / "usr/bin") + ":/usr/bin:/bin")
+        # Keep Wayland's socket reachable when we change XDG_RUNTIME_DIR.
+        # X11 and isolated Xvfb runs need only DISPLAY and XAUTHORITY.
+        if os.environ.get("WAYLAND_DISPLAY") and env.get("GDK_BACKEND") != "x11":
+            env["WAYLAND_DISPLAY"] = str(Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"])
+        else:
+            env.pop("WAYLAND_DISPLAY", None)
         subprocess.run(["dbus-run-session", "--config-file=" + str(config), "--", sys.executable, "-IBu", __file__,
                         str(prefix), td], env=env, timeout=30, check=True)
     sys.exit()

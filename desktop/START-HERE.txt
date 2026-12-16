@@ -1,15 +1,15 @@
-AEGIS DESKTOP 0.1.0-5
+AEGIS DESKTOP 0.1.0-6
 Personal finance for Ubuntu 24.04 on 64-bit Intel and AMD computers
 
 INSTALL
 
-Open aegis-desktop_0.1.0-5_amd64.deb with App Center and choose Install.
+Open aegis-desktop_0.1.0-6_amd64.deb with App Center and choose Install.
 Use Activities to search for Aegis. You can pin it to the dock.
 
 If the graphical installer is unavailable, open a terminal in this folder
 and run the following command.
 
-    sudo apt install ./aegis-desktop_0.1.0-5_amd64.deb
+    sudo apt install ./aegis-desktop_0.1.0-6_amd64.deb
 
 This is a local, unsigned package. To check that the bytes match this kit,
 run sha256sum -c SHA256SUMS in this folder. The checksum does not authenticate

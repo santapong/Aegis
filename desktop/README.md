@@ -10,7 +10,7 @@ tracks decisions and evidence. The [web deployment](../README.md) remains separa
 ## Desktop and server versions
 
 The packaging revision increments independently of the website. The
-0.1.0-5 candidate uses the same vault schema as 0.1.0-4. Its verification
+0.1.0-6 candidate uses the same vault schema as 0.1.0-4. Its verification
 uses real GTK and SQLCipher on a synthetic profile. Upgrading the app
 does not import a web database. Back up first, then use the same installation
 method to update. A user-local menu entry takes precedence over a system
@@ -57,7 +57,7 @@ working files. It excludes environment files and local databases. The
 package contains the actual input digests under usr/share/doc/aegis-desktop.
 
 ```sh
-/usr/bin/python3 -IB desktop/build.py "$HOME/Downloads/Aegis-Desktop-0.1.0-5"
+/usr/bin/python3 -IB desktop/build.py "$HOME/Downloads/Aegis-Desktop-0.1.0-6"
 ```
 
 Use a new output folder for a repeat build. The builder refuses to overwrite
@@ -85,13 +85,15 @@ cp desktop/requirements.in desktop/package-lock.json "$work/"
 
 ## Check an installer
 
-Use a visible desktop, temporary test home and an isolated process budget.
-The GTK tests require a working display. Extra verification tools include
+Use an isolated display, temporary test home and a bounded process budget.
+For an X11 test without a physical display, run each GTK command under
+`env -u WAYLAND_DISPLAY GDK_BACKEND=x11 xvfb-run -a -s '-screen 0 1400x960x24 -nolisten tcp'`.
+This requires Xvfb and xauth. Extra verification tools include
 poppler-utils, fakeroot and dbus-run-session. All supplied tests use
 disposable profiles and fictional data. None is part of the installer.
 
 ```sh
-deb="$HOME/Downloads/Aegis-Desktop-0.1.0-5/aegis-desktop_0.1.0-5_amd64.deb"
+deb="$HOME/Downloads/Aegis-Desktop-0.1.0-6/aegis-desktop_0.1.0-6_amd64.deb"
 stage=$(mktemp -d)
 dpkg-deb --info "$deb"
 dpkg-deb --extract "$deb" "$stage/app"

@@ -17,7 +17,7 @@ from manifest import ROOT, inputs
 
 NAME = "aegis-desktop"
 APP = "dev.draveniq.Aegis"
-VERSION = "0.1.0-5"
+VERSION = "0.1.0-6"
 ROUTERS = set(("__init__ budgets calendar cashflow dashboard debts financial_ledger "
                "gantt investments notifications plans preferences reports savings_goals transactions trips views").split())
 SERVICES = set(("__init__ ai_endpoints finance_reads money_activity money_ledger notification_service recurrence "

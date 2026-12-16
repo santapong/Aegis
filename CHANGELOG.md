@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Prepared Ubuntu desktop build `0.1.0-6` with the shared financial fixes
+  and support for testing the launcher on an isolated X11 display.
+- Money views and agent queries now use verified ledger activity after
+  cutover. Refunds reduce spending, overlapping limits count a transaction
+  once overall, and model queries keep different currencies separate.
+  Corrected rolling date ranges and forecast schedules.
+- Restricted model destinations to operator configuration. Additional
+  approved endpoints receive no saved or server credentials. Agent
+  confirmations now expire, are tied to one owner and safely handle retries.
+  Creating a view no longer replaces an existing one. Workspace previews
+  validate referenced trips and parent plans before applying changes.
+  See [provider and financial safeguards](docs/design/020-money-view-and-agent-safeguards.md).
 - Updated the PostgreSQL release check to the reviewed migration
   `c20261214001`. It still requires an explicit target for an upgrade, rejects
   stale targets, and now verifies existing preferences and money views
