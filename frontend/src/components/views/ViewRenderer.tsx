@@ -189,6 +189,9 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
     queryKey: ["view-render", activeSlug],
     queryFn: () => viewsAPI.render(activeSlug!),
     enabled: Boolean(activeSlug),
+    // A posting, refund or budget change may have happened on another screen.
+    refetchOnMount: "always",
+    staleTime: 0,
   });
 
   const handleSelectSlug = (slug: string) => {

@@ -9,20 +9,19 @@ from typing import Any
 import yaml
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import case, false as sa_false, func as sa_func
+from sqlalchemy import false as sa_false
+from sqlalchemy import func as sa_func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from ..models.budget import Budget
 from ..models.debt import Debt
 from ..models.investment import Investment
 from ..models.money_view import MoneyView
-from ..models.plan import Plan, PlanCategory, PlanStatus, Recurrence
+from ..models.plan import Plan, PlanStatus
 from ..models.savings_goal import SavingsGoal
-from ..models.tag import Tag
-from ..models.transaction import Transaction, TransactionType
+from ..models.transaction import Transaction
 from ..models.trip import Trip, TripStatus
-from ..models.user_preferences import DEFAULT_CURRENCY, UserPreferences
 from ..schemas.money_view import (
     CustomDateRange,
     DateRangePreset,
@@ -31,7 +30,13 @@ from ..schemas.money_view import (
     WidgetConfig,
     WidgetQuery,
 )
-from .finance_reads import financial_today, lock_legacy_owner
+from .finance_reads import lock_legacy_owner
+from .money_activity import (
+    Activity,
+    UnreviewedLimits,
+    month_plan_totals,
+    order_movements,
+)
 from .view_presets import default_overview_config, get_preset
 
 _CURRENCY_SYMBOLS: dict[str, str] = {
@@ -310,15 +315,18 @@ def _format_value(value: float, currency: str, is_percent: bool = False) -> str:
     return f"{sign}{currency.upper()} {abs_val:,.2f}"
 
 
-def _resolve_currency(db: Session, user_id: str, config: MoneyViewConfig) -> str:
-    if config.global_filters.currency:
-        return config.global_filters.currency.strip().upper()
-    pref_currency = (
-        db.query(UserPreferences.currency)
-        .filter(UserPreferences.user_id == user_id)
-        .scalar()
-    )
-    return (pref_currency or DEFAULT_CURRENCY).upper()
+def _resolve_currency(activity: Activity, config: MoneyViewConfig) -> str:
+    # An empty workspace can preview a layout in another currency. Existing
+    # amounts keep their units. Rendering a view never performs an FX trade.
+    requested = (config.global_filters.currency or "").strip().upper()
+    if requested and requested != activity.currency and not activity.tracked:
+        populated = any(
+            activity.db.query(model.id).filter_by(user_id=activity.owner).first()
+            for model in (Transaction, Budget, SavingsGoal, Debt, Plan, Trip, Investment)
+        )
+        if not populated:
+            return requested
+    return activity.currency
 
 
 def _months_back_start(today: date, months_back: int) -> date:
@@ -337,11 +345,11 @@ def _resolve_date_range(
             f"{date_range.start.isoformat()}..{date_range.end.isoformat()}",
         )
     if date_range == "7d":
-        return today - timedelta(days=7), today, "7d"
+        return today - timedelta(days=6), today, "7d"
     if date_range == "30d":
-        return today - timedelta(days=30), today, "30d"
+        return today - timedelta(days=29), today, "30d"
     if date_range == "90d":
-        return today - timedelta(days=90), today, "90d"
+        return today - timedelta(days=89), today, "90d"
     if date_range == "6m":
         return _months_back_start(today, 5), today, "6m"
     if date_range == "12m":
@@ -353,8 +361,10 @@ def _resolve_date_range(
 
 def _previous_period(start_date: date, end_date: date) -> tuple[date, date]:
     span_days = (end_date - start_date).days + 1
+    if start_date == date.min:
+        return date.max, date.min  # Empty range. No earlier dates are representable.
     prev_end = start_date - timedelta(days=1)
-    prev_start = prev_end - timedelta(days=span_days - 1)
+    prev_start = date.fromordinal(max(1, start_date.toordinal() - span_days))
     return prev_start, prev_end
 
 
@@ -417,87 +427,20 @@ def _effective_filters(
     }
 
 
-def _apply_txn_filters(
-    stmt,
-    user_id: str,
-    filters: dict[str, Any],
-    start_date: date | None = None,
-    end_date: date | None = None,
-    txn_type_override: str | None = None,
-):
-    stmt = stmt.filter(
-        (Transaction.user_id == user_id) & Transaction.workspace_id.is_(None)
+def _flows(filters, start=None, end=None, kind=None):
+    return filters["activity"].rows(
+        start or filters["start_date"], end or filters["end_date"],
+        kind=kind or filters["transaction_type"],
+        categories=filters["include_cats"] if filters["has_include_cats"] else None,
+        excluded=filters["exclude_cats"], tags=filters["tags"], trip_id=filters["trip_id"],
     )
-    if start_date is not None:
-        stmt = stmt.filter(Transaction.date >= start_date)
-    if end_date is not None:
-        stmt = stmt.filter(Transaction.date <= end_date)
-
-    eff_type = (
-        txn_type_override
-        if txn_type_override is not None
-        else filters["transaction_type"]
-    )
-    if eff_type in ("income", "expense"):
-        stmt = stmt.filter(Transaction.type == TransactionType(eff_type))
-
-    if filters["has_include_cats"]:
-        if filters["include_cats"]:
-            stmt = stmt.filter(
-                sa_func.lower(Transaction.category).in_(filters["include_cats"])
-            )
-        else:
-            stmt = stmt.filter(sa_false())
-
-    if filters["exclude_cats"]:
-        stmt = stmt.filter(
-            sa_func.lower(Transaction.category).notin_(filters["exclude_cats"])
-        )
-
-    if filters["tags"]:
-        stmt = stmt.filter(
-            Transaction.tags.any(sa_func.lower(Tag.name).in_(filters["tags"]))
-        )
-
-    if filters["trip_id"]:
-        stmt = stmt.filter(Transaction.trip_id == filters["trip_id"])
-
-    return stmt
 
 
-def _income_expense_totals(
-    db: Session,
-    user_id: str,
-    filters: dict[str, Any],
-    start_date: date,
-    end_date: date,
-) -> tuple[float, float]:
-    income_sum = sa_func.coalesce(
-        sa_func.sum(
-            case(
-                (Transaction.type == TransactionType.income, Transaction.amount),
-                else_=0,
-            )
-        ),
-        0,
-    )
-    expense_sum = sa_func.coalesce(
-        sa_func.sum(
-            case(
-                (Transaction.type == TransactionType.expense, Transaction.amount),
-                else_=0,
-            )
-        ),
-        0,
-    )
-    row = _apply_txn_filters(
-        db.query(income_sum.label("income"), expense_sum.label("expense")),
-        user_id,
-        filters,
-        start_date=start_date,
-        end_date=end_date,
-    ).one()
-    return float(row.income or 0), float(row.expense or 0)
+def _income_expense_totals(filters, start_date, end_date):
+    cents = defaultdict(int)
+    for entry in _flows(filters, start_date, end_date):
+        cents[entry.type] += entry.minor
+    return cents["income"] / 100, cents["expense"] / 100
 
 
 def _matching_budgets_with_spent(
@@ -506,7 +449,7 @@ def _matching_budgets_with_spent(
     filters: dict[str, Any],
     start_date: date,
     end_date: date,
-) -> list[tuple[Budget, float, float]]:
+) -> tuple[list[tuple[Budget, float, float]], float]:
     bq = db.query(Budget).filter(
         Budget.user_id == user_id,
         Budget.period_start <= end_date,
@@ -524,42 +467,12 @@ def _matching_budgets_with_spent(
 
     budgets = bq.order_by(Budget.period_start.desc(), Budget.name.asc()).all()
     if not budgets:
-        return []
-
-    min_start = min(b.period_start for b in budgets)
-    max_end = max(b.period_end for b in budgets)
-    categories_lower = list({b.category.lower() for b in budgets})
-
-    txns = (
-        _apply_txn_filters(
-            db.query(
-                Transaction.category,
-                Transaction.date,
-                Transaction.amount,
-                Transaction.trip_id,
-            ),
-            user_id,
-            filters,
-            start_date=min_start,
-            end_date=max_end,
-            txn_type_override="expense",
-        )
-        .filter(sa_func.lower(Transaction.category).in_(categories_lower))
-        .all()
-    )
-
-    out: list[tuple[Budget, float, float]] = []
-    for b in budgets:
-        b_cat = b.category.lower()
-        spent = sum(
-            float(t.amount or 0)
-            for t in txns
-            if t.category.lower() == b_cat
-            and (b.trip_id is None or t.trip_id == b.trip_id)
-            and b.period_start <= t.date <= b.period_end
-        )
-        out.append((b, float(b.amount or 0), round(spent, 2)))
-    return out
+        return [], 0
+    expenses = _flows(filters, start_date, end_date, "expense")
+    totals, covered = filters["activity"].spending(budgets, expenses)
+    return [
+        (b, float(b.amount), totals[b.id] / 100) for b in budgets
+    ], covered / 100
 
 
 def _category_group_lookup(category_groups: dict[str, list[str]]) -> dict[str, str]:
@@ -586,7 +499,7 @@ def _aggregate_category_groups(
         else:
             other_total += amt
     items = [(grp, round(val, 2)) for grp, val in grouped.items()]
-    if other_total > 0:
+    if other_total != 0:
         items.append(("Other", round(other_total, 2)))
     return items
 
@@ -606,9 +519,7 @@ def _compute_kpi_metric(
         "savings_rate",
         "burn_rate",
     ):
-        income, expense = _income_expense_totals(
-            db, user_id, filters, start_date, end_date
-        )
+        income, expense = _income_expense_totals(filters, start_date, end_date)
         if metric == "total_income":
             return round(income, 2)
         if metric == "total_expense":
@@ -621,10 +532,10 @@ def _compute_kpi_metric(
         return round(expense / span_days, 2)
 
     if metric == "budget_remaining":
-        budgets = _matching_budgets_with_spent(
+        budgets, covered = _matching_budgets_with_spent(
             db, user_id, filters, start_date, end_date
         )
-        return round(sum(limit - spent for _, limit, spent in budgets), 2)
+        return round(sum(limit for _, limit, _ in budgets) - covered, 2)
 
     if metric == "debt_total":
         total = (
@@ -707,6 +618,8 @@ def _iter_week_starts(start_date: date, end_date: date) -> list[date]:
     weeks: list[date] = []
     while curr <= end_monday:
         weeks.append(curr)
+        if curr == end_monday:
+            break
         curr += timedelta(days=7)
     return weeks
 
@@ -724,7 +637,7 @@ def _render_bar_chart(
     limit = widget.query.limit
 
     if group_by == "budget_vs_actual":
-        budgets = _matching_budgets_with_spent(
+        budgets, _ = _matching_budgets_with_spent(
             db, user_id, filters, start_date, end_date
         )
         items = [
@@ -738,141 +651,41 @@ def _render_bar_chart(
         ]
         return "mixed", {"items": items}
 
-    if group_by == "category_group":
-        rows = (
-            _apply_txn_filters(
-                db.query(
-                    Transaction.category,
-                    sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                ),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .group_by(Transaction.category)
-            .all()
-        )
-        cat_totals = [(cat, float(tot or 0)) for cat, tot in rows]
-        grouped = _aggregate_category_groups(cat_totals, config.category_groups)
-        items = [{"label": lbl, "value": val} for lbl, val in grouped[:limit]]
-        return "actual", {"items": items}
+    items = _group_spending(db, user_id, config, filters, group_by, limit)
+    return "actual", {"items": [{"label": key, "value": value} for key, value in items]}
 
+
+def _group_spending(db, user_id, config, filters, group_by, limit):
+    cents = defaultdict(int)
+    for entry in _flows(filters):
+        if group_by == "tag":
+            for label in entry.tags:
+                cents[label] += entry.minor
+        elif group_by == "week":
+            cents[entry.date - timedelta(days=entry.date.weekday())] += entry.minor
+        elif group_by == "month":
+            cents[entry.date.replace(day=1)] += entry.minor
+        elif group_by == "trip":
+            if entry.trip_id:
+                cents[entry.trip_id] += entry.minor
+        else:
+            cents[entry.category] += entry.minor
+
+    start, end = filters["start_date"], filters["end_date"]
     if group_by == "month":
-        rows = (
-            _apply_txn_filters(
-                db.query(
-                    sa_func.extract("year", Transaction.date).label("y"),
-                    sa_func.extract("month", Transaction.date).label("m"),
-                    sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                ),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .group_by("y", "m")
-            .all()
-        )
-        bucket = {(int(y), int(m)): float(tot or 0) for y, m, tot in rows}
-        months = _iter_month_starts(start_date, end_date)[-limit:]
-        items = [
-            {
-                "label": ms.strftime("%b %Y"),
-                "value": round(bucket.get((ms.year, ms.month), 0.0), 2),
-            }
-            for ms in months
-        ]
-        return "actual", {"items": items}
-
+        return [(d.strftime("%b %Y"), cents[d] / 100) for d in _iter_month_starts(start, end)[-limit:]]
     if group_by == "week":
-        txns = _apply_txn_filters(
-            db.query(Transaction.date, Transaction.amount),
-            user_id,
-            filters,
-            start_date=start_date,
-            end_date=end_date,
-        ).all()
-        bucket_wk: dict[date, float] = defaultdict(float)
-        for d, amt in txns:
-            wk = d - timedelta(days=d.weekday())
-            bucket_wk[wk] += float(amt or 0)
-        weeks = _iter_week_starts(start_date, end_date)[-limit:]
-        items = [
-            {"label": wk.isoformat(), "value": round(bucket_wk.get(wk, 0.0), 2)}
-            for wk in weeks
-        ]
-        return "actual", {"items": items}
-
-    if group_by == "tag":
-        txns = (
-            _apply_txn_filters(
-                db.query(Transaction).options(selectinload(Transaction.tags)),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .all()
-        )
-        tag_totals: dict[str, float] = defaultdict(float)
-        for t in txns:
-            for tag in t.tags:
-                tag_totals[tag.name] += float(t.amount or 0)
-        sorted_items = sorted(tag_totals.items(), key=lambda kv: kv[1], reverse=True)
-        return "actual", {
-            "items": [
-                {"label": k, "value": round(v, 2)} for k, v in sorted_items[:limit]
-            ]
-        }
-
+        return [(d.isoformat(), cents[d] / 100) for d in _iter_week_starts(start, end)[-limit:]]
+    if group_by == "category_group":
+        return _aggregate_category_groups(
+            [(name, amount / 100) for name, amount in cents.items()], config.category_groups
+        )[:limit]
     if group_by == "trip":
-        rows = (
-            _apply_txn_filters(
-                db.query(
-                    Trip.title,
-                    sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                ).join(Trip, Transaction.trip_id == Trip.id),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .filter(Trip.user_id == user_id)
-            .group_by(Trip.id, Trip.title)
-            .order_by(sa_func.sum(Transaction.amount).desc())
-            .limit(limit)
-            .all()
-        )
-        return "actual", {
-            "items": [
-                {"label": title, "value": round(float(tot or 0), 2)}
-                for title, tot in rows
-            ]
-        }
-
-    # Default: category
-    rows = (
-        _apply_txn_filters(
-            db.query(
-                Transaction.category,
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-            ),
-            user_id,
-            filters,
-            start_date=start_date,
-            end_date=end_date,
-        )
-        .group_by(Transaction.category)
-        .order_by(sa_func.sum(Transaction.amount).desc())
-        .limit(limit)
-        .all()
-    )
-    return "actual", {
-        "items": [
-            {"label": cat, "value": round(float(tot or 0), 2)} for cat, tot in rows
-        ]
-    }
+        trips = db.query(Trip.id, Trip.title).filter(Trip.user_id == user_id).all()
+        totals = [(name, cents[key] / 100) for key, name in trips if key in cents]
+    else:
+        totals = [(name, amount / 100) for name, amount in cents.items()]
+    return sorted(totals, key=lambda pair: (-pair[1], pair[0]))[:limit]
 
 
 def _render_line_area_chart(
@@ -887,138 +700,63 @@ def _render_line_area_chart(
     end_date = filters["end_date"]
 
     if series == "forecast_projection":
-        curr_inc, curr_exp = _income_expense_totals(
-            db, user_id, filters, date(1900, 1, 1), today
-        )
+        curr_inc, curr_exp = _income_expense_totals(filters, date.min, today)
         running_balance = curr_inc - curr_exp
-
-        lookback_start = today - timedelta(days=90)
-        income_sum = sa_func.coalesce(
-            sa_func.sum(
-                case(
-                    (Transaction.type == TransactionType.income, Transaction.amount),
-                    else_=0,
-                )
-            ),
-            0,
-        )
-        expense_sum = sa_func.coalesce(
-            sa_func.sum(
-                case(
-                    (Transaction.type == TransactionType.expense, Transaction.amount),
-                    else_=0,
-                )
-            ),
-            0,
-        )
-        recent_rows = (
-            _apply_txn_filters(
-                db.query(
-                    sa_func.extract("year", Transaction.date).label("y"),
-                    sa_func.extract("month", Transaction.date).label("m"),
-                    income_sum.label("income"),
-                    expense_sum.label("expense"),
-                ),
-                user_id,
-                filters,
-                start_date=lookback_start,
-                end_date=today,
-            )
-            .group_by("y", "m")
-            .all()
-        )
-        months_in_window = max(len(recent_rows), 1)
-        avg_income = (
-            sum(float(inc or 0) for _, _, inc, _ in recent_rows) / months_in_window
-            if recent_rows
-            else 0.0
-        )
-        avg_expense = (
-            sum(float(exp or 0) for _, _, _, exp in recent_rows) / months_in_window
-            if recent_rows
-            else 0.0
-        )
-
-        recurring_plans = (
-            db.query(Plan)
-            .filter(
-                Plan.user_id == user_id,
-                Plan.recurrence != Recurrence.once,
-                Plan.status.in_([PlanStatus.planned, PlanStatus.in_progress]),
-            )
-            .all()
-        )
-        for p in recurring_plans:
-            if p.recurrence == Recurrence.monthly:
-                if p.category == PlanCategory.income:
-                    avg_income += float(p.amount or 0) * 0.3
-                elif p.category == PlanCategory.expense:
-                    avg_expense += float(p.amount or 0) * 0.3
-
-        points: list[dict[str, Any]] = []
+        first_month = _months_back_start(today, 2)
+        income, expense = _income_expense_totals(filters, first_month, today)
+        # Include the months without activity in this three-month average.
+        plans = []
+        if not any((filters["tags"], filters["trip_id"], filters["has_include_cats"],
+                    filters["exclude_cats"])):
+            plans = db.query(Plan).filter(
+                Plan.user_id == user_id, Plan.status.in_([PlanStatus.planned, PlanStatus.in_progress])
+            ).all()
+        points = []
         for i in range(1, widget.query.forecast_months + 1):
-            m = (today.month + i - 1) % 12 + 1
-            y = today.year + (today.month + i - 1) // 12
-            period_label = date(y, m, 1).strftime("%b %Y")
-            net = avg_income - avg_expense
+            y, m = divmod(today.month - 1 + i, 12)
+            month = date(today.year + y, m + 1, 1)
+            plan_income, plan_expense = month_plan_totals(plans, month, filters["activity"].currency)
+            inc = round(income / 3 + (plan_income if filters["transaction_type"] != "expense" else 0), 2)
+            exp = round(expense / 3 + (plan_expense if filters["transaction_type"] != "income" else 0), 2)
+            net = round(inc - exp, 2)
             running_balance += net
-            points.append(
-                {
-                    "period": period_label,
-                    "income": round(avg_income, 2),
-                    "expense": round(avg_expense, 2),
-                    "net": round(net, 2),
-                    "cumulative": round(running_balance, 2),
-                }
-            )
+            points.append({"period": month.strftime("%b %Y"), "income": inc, "expense": exp,
+                           "net": net, "cumulative": round(running_balance, 2)})
         return "forecast", {"points": points}
 
     granularity = widget.query.granularity
-    txns = _apply_txn_filters(
-        db.query(Transaction.date, Transaction.type, Transaction.amount),
-        user_id,
-        filters,
-        start_date=start_date,
-        end_date=end_date,
-    ).all()
+    # Bound chart expansion independently of the number of stored entries.
+    # A long history can still be queried with coarser bins or a KPI.
+    span = (end_date - start_date).days + 1
+    if span > 3660 * {"day": 1, "week": 7, "month": 31}[granularity]:
+        return "actual", {"notice": "Select a shorter date range or use larger time intervals."}
+    buckets = defaultdict(lambda: [0, 0])
+    for entry in _flows(filters):
+        day = entry.date
+        if granularity == "week":
+            day -= timedelta(days=day.weekday())
+        elif granularity == "month":
+            day = day.replace(day=1)
+        buckets[day][0 if entry.type == "income" else 1] += entry.minor
 
-    buckets: dict[Any, list[float]] = defaultdict(lambda: [0.0, 0.0])
     if granularity == "day":
-        for d, ttype, amt in txns:
-            idx = 0 if ttype == TransactionType.income else 1
-            buckets[d][idx] += float(amt or 0)
-        periods: list[tuple[Any, str]] = []
-        curr = start_date
-        while curr <= end_date:
-            periods.append((curr, curr.isoformat()))
-            curr += timedelta(days=1)
+        dates = (start_date + timedelta(days=i) for i in range((end_date - start_date).days + 1))
     elif granularity == "week":
-        for d, ttype, amt in txns:
-            wk = d - timedelta(days=d.weekday())
-            idx = 0 if ttype == TransactionType.income else 1
-            buckets[wk][idx] += float(amt or 0)
-        periods = [
-            (wk, wk.isoformat()) for wk in _iter_week_starts(start_date, end_date)
-        ]
+        dates = _iter_week_starts(start_date, end_date)
     else:
-        for d, ttype, amt in txns:
-            idx = 0 if ttype == TransactionType.income else 1
-            buckets[(d.year, d.month)][idx] += float(amt or 0)
-        periods = [
-            ((ms.year, ms.month), ms.strftime("%b %Y"))
-            for ms in _iter_month_starts(start_date, end_date)
-        ]
+        dates = _iter_month_starts(start_date, end_date)
+    periods = [(d, d.strftime("%b %Y") if granularity == "month" else d.isoformat()) for d in dates]
 
     running_cum = 0.0
-    if series == "cumulative_balance":
+    if series == "cumulative_balance" and start_date > date.min:
         prior_inc, prior_exp = _income_expense_totals(
-            db, user_id, filters, date(1900, 1, 1), start_date - timedelta(days=1)
+            filters, date.min, start_date - timedelta(days=1)
         )
         running_cum = prior_inc - prior_exp
 
     points = []
     for key, label in periods:
-        inc, exp = buckets.get(key, [0.0, 0.0])
+        inc, exp = (amount / 100 for amount in buckets[key])
         net = inc - exp
         point: dict[str, Any] = {
             "period": label,
@@ -1042,48 +780,10 @@ def _render_donut_chart(
     filters: dict[str, Any],
 ) -> tuple[str, dict[str, Any]]:
     group_by = widget.query.group_by or "category"
-    start_date = filters["start_date"]
-    end_date = filters["end_date"]
     limit = widget.query.limit
     raw_items: list[tuple[str, float]] = []
 
-    if group_by == "category_group":
-        rows = (
-            _apply_txn_filters(
-                db.query(
-                    Transaction.category,
-                    sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                ),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .group_by(Transaction.category)
-            .all()
-        )
-        raw_items = _aggregate_category_groups(
-            [(cat, float(tot or 0)) for cat, tot in rows], config.category_groups
-        )[:limit]
-    elif group_by == "tag":
-        txns = (
-            _apply_txn_filters(
-                db.query(Transaction).options(selectinload(Transaction.tags)),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .all()
-        )
-        tag_totals: dict[str, float] = defaultdict(float)
-        for t in txns:
-            for tag in t.tags:
-                tag_totals[tag.name] += float(t.amount or 0)
-        raw_items = sorted(tag_totals.items(), key=lambda kv: kv[1], reverse=True)[
-            :limit
-        ]
-    elif group_by == "debt":
+    if group_by == "debt":
         debts = (
             db.query(Debt)
             .filter(Debt.user_id == user_id)
@@ -1102,6 +802,11 @@ def _render_donut_chart(
             .filter(Investment.user_id == user_id, Investment.units > 0)
             .all()
         )
+        units = {row.currency.upper() for row in holdings}
+        if len(units) > 1:
+            return "actual", {"notice": "Holdings use different currencies. No exchange rate is applied."}
+        if units:
+            filters["widget_currency"] = units.pop()
         raw_items = sorted(
             [
                 (
@@ -1115,23 +820,7 @@ def _render_donut_chart(
             reverse=True,
         )[:limit]
     else:
-        rows = (
-            _apply_txn_filters(
-                db.query(
-                    Transaction.category,
-                    sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                ),
-                user_id,
-                filters,
-                start_date=start_date,
-                end_date=end_date,
-            )
-            .group_by(Transaction.category)
-            .order_by(sa_func.sum(Transaction.amount).desc())
-            .limit(limit)
-            .all()
-        )
-        raw_items = [(cat, round(float(tot or 0), 2)) for cat, tot in rows]
+        raw_items = _group_spending(db, user_id, config, filters, group_by, limit)
 
     total = round(sum(val for _, val in raw_items), 2)
     items = [
@@ -1151,7 +840,7 @@ def _render_budget_progress(
     widget: WidgetConfig,
     filters: dict[str, Any],
 ) -> tuple[str, dict[str, Any]]:
-    budgets = _matching_budgets_with_spent(
+    budgets, _ = _matching_budgets_with_spent(
         db, user_id, filters, filters["start_date"], filters["end_date"]
     )
     items = []
@@ -1268,6 +957,7 @@ def _render_gantt_timeline(
                     "id": p.id,
                     "title": p.title,
                     "kind": "plan",
+                    "currency": p.currency,
                     "start_date": p.start_date.isoformat(),
                     "end_date": p_end.isoformat(),
                     "amount": round(float(p.amount or 0), 2),
@@ -1282,24 +972,11 @@ def _render_gantt_timeline(
         trip_query = trip_query.filter(Trip.id == filters["trip_id"])
     trips = trip_query.order_by(Trip.start_date.asc()).all()
 
-    trip_ids = [t.id for t in trips if t.total_budget is None]
-    trip_spend: dict[str, float] = {}
-    if trip_ids:
-        spend_rows = (
-            db.query(
-                Transaction.trip_id,
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-            )
-            .filter(
-                Transaction.user_id == user_id,
-                Transaction.workspace_id.is_(None),
-                Transaction.type == TransactionType.expense,
-                Transaction.trip_id.in_(trip_ids),
-            )
-            .group_by(Transaction.trip_id)
-            .all()
-        )
-        trip_spend = {tid: float(tot or 0) for tid, tot in spend_rows if tid}
+    trip_spend = defaultdict(int)
+    if any(t.total_budget is None for t in trips):
+        for row in _flows(filters, kind="expense"):
+            if row.trip_id:
+                trip_spend[row.trip_id] += row.minor
 
     for tr in trips:
         if tr.end_date < start_date:
@@ -1309,7 +986,7 @@ def _render_gantt_timeline(
         amount = (
             float(tr.total_budget)
             if tr.total_budget is not None
-            else trip_spend.get(tr.id, 0.0)
+            else trip_spend[tr.id] / 100
         )
         items.append(
             {
@@ -1335,38 +1012,11 @@ def _render_transactions_table(
     widget: WidgetConfig,
     filters: dict[str, Any],
 ) -> tuple[str, dict[str, Any]]:
-    base_q = _apply_txn_filters(
-        db.query(Transaction),
-        user_id,
-        filters,
-        start_date=filters["start_date"],
-        end_date=filters["end_date"],
-    )
-    total_count = int(base_q.count())
-
-    order_map = {
-        "date_desc": (Transaction.date.desc(), Transaction.created_at.desc()),
-        "date_asc": (Transaction.date.asc(), Transaction.created_at.asc()),
-        "amount_desc": (Transaction.amount.desc(), Transaction.date.desc()),
-        "amount_asc": (Transaction.amount.asc(), Transaction.date.desc()),
+    rows = _flows(filters)
+    order_movements(rows, widget.query.sort_by)
+    return "actual", {
+        "rows": [row.as_dict() for row in rows[:widget.query.limit]], "total_count": len(rows)
     }
-    rows_orm = (
-        base_q.order_by(*order_map[widget.query.sort_by])
-        .limit(widget.query.limit)
-        .all()
-    )
-    rows = [
-        {
-            "id": t.id,
-            "date": t.date.isoformat(),
-            "description": t.description,
-            "category": t.category,
-            "type": t.type.value,
-            "amount": round(float(t.amount or 0), 2),
-        }
-        for t in rows_orm
-    ]
-    return "actual", {"rows": rows, "total_count": total_count}
 
 
 def _render_ai_summary(
@@ -1380,41 +1030,19 @@ def _render_ai_summary(
     end_date = filters["end_date"]
     period_label = filters["period_label"]
 
-    income, expense = _income_expense_totals(db, user_id, filters, start_date, end_date)
+    income, expense = _income_expense_totals(filters, start_date, end_date)
     net = round(income - expense, 2)
     savings_rate = round((income - expense) / income * 100, 1) if income > 0 else 0.0
 
-    txn_count = int(
-        _apply_txn_filters(
-            db.query(sa_func.count(Transaction.id)),
-            user_id,
-            filters,
-            start_date=start_date,
-            end_date=end_date,
-        ).scalar()
-        or 0
-    )
-
-    top_cats_rows = (
-        _apply_txn_filters(
-            db.query(
-                Transaction.category,
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-            ),
-            user_id,
-            filters,
-            start_date=start_date,
-            end_date=end_date,
-            txn_type_override="expense"
-            if filters["transaction_type"] == "all"
-            else None,
-        )
-        .group_by(Transaction.category)
-        .order_by(sa_func.sum(Transaction.amount).desc())
-        .limit(3)
-        .all()
-    )
-    top_cats = [(cat, round(float(amt or 0), 2)) for cat, amt in top_cats_rows]
+    rows = _flows(filters)
+    txn_count = len(rows)
+    amounts = defaultdict(int)
+    for row in rows:
+        if row.type == "expense":
+            amounts[row.category] += row.minor
+    top_cats = [(cat, cents / 100) for cat, cents in sorted(
+        amounts.items(), key=lambda pair: -pair[1]
+    )[:3]]
 
     if txn_count == 0:
         headline = f"No matching transactions recorded for {period_label}."
@@ -1469,8 +1097,9 @@ def render_view_config(
     db: Session, user_id: str, config: MoneyViewConfig
 ) -> dict[str, Any]:
     """Render every widget in a MoneyViewConfig against the user's live DB data."""
-    today = financial_today(db, user_id)
-    currency = _resolve_currency(db, user_id, config)
+    activity = Activity(db, user_id)
+    today = activity.today
+    currency = _resolve_currency(activity, config)
     global_start, global_end, global_label = _resolve_date_range(
         config.global_filters.date_range, today
     )
@@ -1487,26 +1116,32 @@ def render_view_config(
         filters = _effective_filters(config, widget.query, today)
         wtype = widget.type
 
-        if wtype == "kpi_card":
-            basis, data = _render_kpi_card(db, user_id, widget, filters, currency)
-        elif wtype == "bar_chart":
-            basis, data = _render_bar_chart(db, user_id, config, widget, filters)
-        elif wtype == "line_area_chart":
-            basis, data = _render_line_area_chart(db, user_id, widget, filters, today)
-        elif wtype == "donut_chart":
-            basis, data = _render_donut_chart(db, user_id, config, widget, filters)
-        elif wtype == "budget_progress":
-            basis, data = _render_budget_progress(db, user_id, widget, filters)
-        elif wtype == "goal_tracker":
-            basis, data = _render_goal_tracker(db, user_id, widget)
-        elif wtype == "gantt_timeline":
-            basis, data = _render_gantt_timeline(db, user_id, widget, filters)
-        elif wtype == "transactions_table":
-            basis, data = _render_transactions_table(db, user_id, widget, filters)
-        elif wtype == "ai_summary":
-            basis, data = _render_ai_summary(db, user_id, widget, filters, currency)
-        else:  # pragma: no cover - guarded by WidgetType Literal
-            raise ValueError(f"Unsupported widget type {wtype!r}")
+        filters["activity"] = activity
+        if config.global_filters.currency and config.global_filters.currency.upper() != currency:
+            filters["filter_scope"] += f"; recorded in {currency}, no conversion"
+        try:
+            if wtype == "kpi_card":
+                basis, data = _render_kpi_card(db, user_id, widget, filters, currency)
+            elif wtype == "bar_chart":
+                basis, data = _render_bar_chart(db, user_id, config, widget, filters)
+            elif wtype == "line_area_chart":
+                basis, data = _render_line_area_chart(db, user_id, widget, filters, today)
+            elif wtype == "donut_chart":
+                basis, data = _render_donut_chart(db, user_id, config, widget, filters)
+            elif wtype == "budget_progress":
+                basis, data = _render_budget_progress(db, user_id, widget, filters)
+            elif wtype == "goal_tracker":
+                basis, data = _render_goal_tracker(db, user_id, widget)
+            elif wtype == "gantt_timeline":
+                basis, data = _render_gantt_timeline(db, user_id, widget, filters)
+            elif wtype == "transactions_table":
+                basis, data = _render_transactions_table(db, user_id, widget, filters)
+            elif wtype == "ai_summary":
+                basis, data = _render_ai_summary(db, user_id, widget, filters, currency)
+            else:  # pragma: no cover - guarded by WidgetType Literal
+                raise ValueError(f"Unsupported widget type {wtype!r}")
+        except UnreviewedLimits as exc:
+            basis, data = "mixed", {"notice": str(exc)}
 
         rendered_widgets.append(
             {
@@ -1517,7 +1152,7 @@ def render_view_config(
                 "span": widget.span,
                 "basis": basis,
                 "period": filters["period_label"],
-                "currency": currency,
+                "currency": filters.get("widget_currency", currency),
                 "filter_scope": filters["filter_scope"],
                 "data": data,
             }

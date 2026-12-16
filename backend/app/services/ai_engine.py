@@ -12,11 +12,12 @@ from fastapi import HTTPException
 from loguru import logger
 from openai import OpenAI
 from pydantic import ValidationError
-from sqlalchemy import case, func as sa_func
+from sqlalchemy import case
+from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session
 
 from ..config import SUPPORTED_AI_PROVIDERS, get_settings
-from ..models.ai_recommendation import AIRecommendation, ActionType
+from ..models.ai_recommendation import ActionType, AIRecommendation
 from ..models.ai_usage import AIUsage
 from ..models.budget import Budget
 from ..models.debt import Debt
@@ -33,7 +34,6 @@ from ..schemas.money_view import MoneyViewConfig
 from .ai_endpoints import CUSTOMIZABLE, default_endpoint, select_endpoint
 from .finance_reads import cutover_active, financial_today, report
 from .secrets import decrypt
-
 
 # SDK clients hold an httpx connection pool; constructing one per request
 # costs a TLS handshake on every AI call. Cache per credential set so the
@@ -983,11 +983,14 @@ class AIEngine:
             return None
 
     def _gather_context(self, days: int = 90) -> dict:
-        cutoff = financial_today(self.db, self.user_id) - timedelta(days=days)
+        if not self.user_id:
+            raise HTTPException(401, "Sign in before requesting a financial summary.")
+        today = financial_today(self.db, self.user_id)
+        cutoff = today - timedelta(days=max(days - 1, 0))
 
         if self.user_id and cutover_active(self.db, self.user_id):
             exact = report(
-                self.db, self.user_id, cutoff, financial_today(self.db, self.user_id)
+                self.db, self.user_id, cutoff, today, effects_only=True
             )
             plans = (
                 self.db.query(Plan)
@@ -1015,6 +1018,7 @@ class AIEngine:
                     {
                         "title": p.title,
                         "amount": float(p.amount),
+                        "currency": p.currency,
                         "category": p.category.value,
                         "status": p.status.value,
                         "progress": p.progress,
@@ -1025,16 +1029,16 @@ class AIEngine:
                 "unverified_legacy_history_excluded": exact["unverified_legacy_count"],
             }
 
-        txn_filters = [Transaction.date >= cutoff]
+        txn_filters = [
+            Transaction.date >= cutoff,
+            Transaction.date <= today,
+            Transaction.user_id == self.user_id,
+            Transaction.workspace_id.is_(None),
+        ]
         plans_q = self.db.query(Plan).filter(
+            Plan.user_id == self.user_id,
             Plan.status.in_([PlanStatus.planned, PlanStatus.in_progress])
         )
-        if self.user_id:
-            txn_filters.append(
-                (Transaction.user_id == self.user_id)
-                & Transaction.workspace_id.is_(None)
-            )
-            plans_q = plans_q.filter(Plan.user_id == self.user_id)
 
         total_income, total_expenses, txn_count = (
             self.db.query(
@@ -1082,6 +1086,10 @@ class AIEngine:
 
         return {
             "period_days": days,
+            "currency": (
+                self.db.query(UserPreferences.currency).filter_by(user_id=self.user_id).scalar()
+                or DEFAULT_CURRENCY
+            ).upper(),
             "total_income": total_income,
             "total_expenses": total_expenses,
             "net_savings": total_income - total_expenses,
@@ -1095,6 +1103,7 @@ class AIEngine:
                 {
                     "title": p.title,
                     "amount": float(p.amount),
+                    "currency": p.currency,
                     "category": p.category.value,
                     "status": p.status.value,
                     "progress": p.progress,
@@ -1203,28 +1212,12 @@ Please forecast my finances for the next {months_ahead} months."""
         }
         try:
             if self.user_id:
-                pref_currency = (
-                    self.db.query(UserPreferences.currency)
-                    .filter(UserPreferences.user_id == self.user_id)
-                    .scalar()
-                )
-                if pref_currency:
-                    ctx["currency"] = pref_currency
-                cat_rows = (
-                    self.db.query(Transaction.category)
-                    .filter(
-                        Transaction.user_id == self.user_id,
-                        Transaction.workspace_id.is_(None),
-                        Transaction.type == TransactionType.expense,
-                    )
-                    .group_by(Transaction.category)
-                    .order_by(sa_func.max(Transaction.date).desc())
-                    .limit(12)
-                    .all()
-                )
-                ctx["recent_expense_categories"] = [
-                    r[0] for r in cat_rows if r and r[0]
-                ]
+                from .money_activity import Activity
+
+                activity = Activity(self.db, self.user_id)
+                ctx["currency"] = activity.currency
+                latest = sorted(activity.rows(kind="expense"), key=lambda r: r.date, reverse=True)
+                ctx["recent_expense_categories"] = list(dict.fromkeys(r.category for r in latest))[:12]
                 ctx["budget_count"] = int(
                     self.db.query(sa_func.count(Budget.id))
                     .filter(Budget.user_id == self.user_id)

@@ -5,8 +5,8 @@ from __future__ import annotations
 import hmac
 import json
 import math
-import time
 import re
+import time
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
@@ -27,7 +27,6 @@ from ..models.investment import Investment
 from ..models.money_view import MoneyView
 from ..models.plan import Plan, PlanCategory, PlanStatus, Priority, Recurrence
 from ..models.savings_goal import SavingsGoal
-from ..models.transaction import Transaction, TransactionType
 from ..models.user_preferences import DEFAULT_CURRENCY, UserPreferences
 from ..schemas.money_view import MoneyViewConfig
 from .ai_engine import (
@@ -37,7 +36,8 @@ from .ai_engine import (
     _swapped_token_kwarg,
     _token_limit_kwarg,
 )
-from .finance_reads import financial_today, lock_legacy_owner
+from .finance_reads import cutover_active, financial_today, lock_legacy_owner
+from .money_activity import Activity, month_plan_totals, order_movements
 from .money_ledger import _replay, _save, digest
 from .view_engine import upsert_view
 
@@ -281,6 +281,8 @@ def _openai_tools_schema() -> list[dict[str, Any]]:
 def _user_currency(db: Session, user_id: str | None) -> str:
     if not user_id:
         return DEFAULT_CURRENCY
+    if cutover_active(db, user_id):
+        return "THB"
     try:
         pref = (
             db.query(UserPreferences.currency)
@@ -377,154 +379,54 @@ def _query_transactions(
     mode: str,
     limit: int,
 ) -> dict[str, Any]:
-    stmt = db.query(Transaction).filter(
-        (Transaction.user_id == user_id) & Transaction.workspace_id.is_(None)
+    activity = Activity(db, user_id)
+    categories = {str(c).strip().lower() for c in (args.get("categories") or []) if str(c).strip()}
+    search = str(args.get("search") or "").strip().casefold()
+    requested_kind = args.get("transaction_type")
+    rows = activity.rows(
+        _parse_iso_date(args.get("date_from"), "date_from"),
+        _parse_iso_date(args.get("date_to"), "date_to"),
+        kind=requested_kind if requested_kind in {"expense", "income"} else "all",
+        categories=categories or None,
     )
-
-    date_from = _parse_iso_date(args.get("date_from"), "date_from")
-    date_to = _parse_iso_date(args.get("date_to"), "date_to")
-    if date_from is not None:
-        stmt = stmt.filter(Transaction.date >= date_from)
-    if date_to is not None:
-        stmt = stmt.filter(Transaction.date <= date_to)
-
-    txn_type = args.get("transaction_type")
-    if txn_type in ("income", "expense"):
-        stmt = stmt.filter(Transaction.type == TransactionType(txn_type))
-
-    categories = args.get("categories")
-    if isinstance(categories, list) and categories:
-        clean_cats = [str(c).strip().lower() for c in categories if str(c).strip()]
-        if clean_cats:
-            stmt = stmt.filter(sa_func.lower(Transaction.category).in_(clean_cats))
-
-    search = str(args.get("search") or "").strip()
     if search:
-        pattern = f"%{search}%"
-        stmt = stmt.filter(
-            or_(
-                Transaction.description.ilike(pattern),
-                Transaction.category.ilike(pattern),
-            )
-        )
-
+        rows = [r for r in rows if search in (r.description or "").casefold() or search in r.category.casefold()]
     if args.get("min_amount") is not None:
-        stmt = stmt.filter(Transaction.amount >= float(args["min_amount"]))
+        minimum = float(args["min_amount"])
+        rows = [r for r in rows if r.amount >= minimum]
     if args.get("max_amount") is not None:
-        stmt = stmt.filter(Transaction.amount <= float(args["max_amount"]))
+        maximum = float(args["max_amount"])
+        rows = [r for r in rows if r.amount <= maximum]
 
-    sort_by = args.get("sort_by") or (
-        "date_desc" if mode == "rows" else "total_desc"
-    )
-
+    sort_by = args.get("sort_by") or ("date_desc" if mode == "rows" else "total_desc")
+    income = sum(r.minor for r in rows if r.type == "income")
+    expense = sum(r.minor for r in rows if r.type == "expense")
+    result = {
+        "dataset": "transactions", "mode": mode, "basis": "actual",
+        "currency": activity.currency,
+        "total_count": len(rows), "total_amount": (income + expense) / 100,
+        "total_income": income / 100, "total_expenses": expense / 100,
+        "net": (income - expense) / 100,
+    }
     if mode == "rows":
-        total_count = int(stmt.count())
-        total_amount = float(
-            stmt.with_entities(
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0)
-            ).scalar()
-            or 0
-        )
-        if sort_by in ("amount_desc", "total_desc"):
-            ordered = stmt.order_by(Transaction.amount.desc(), Transaction.date.desc())
-        elif sort_by == "total_asc":
-            ordered = stmt.order_by(Transaction.amount.asc(), Transaction.date.desc())
-        else:
-            ordered = stmt.order_by(
-                Transaction.date.desc(), Transaction.created_at.desc()
-            )
-        rows = [
-            {
-                "id": t.id,
-                "date": t.date.isoformat(),
-                "type": t.type.value,
-                "category": t.category,
-                "amount": round(float(t.amount or 0), 2),
-                "description": t.description,
-            }
-            for t in ordered.limit(limit).all()
-        ]
-        return {
-            "dataset": "transactions",
-            "mode": "rows",
-            "basis": "actual",
-            "total_count": total_count,
-            "total_amount": round(total_amount, 2),
-            "rows": rows,
-        }
+        order_movements(rows, sort_by)
+        return {**result, "rows": [r.as_dict() for r in rows[:limit]]}
 
     group_by = args.get("group_by") or "category"
-    buckets: list[dict[str, Any]] = []
-
-    if group_by == "month":
-        grouped_rows = (
-            stmt.with_entities(
-                sa_func.extract("year", Transaction.date).label("y"),
-                sa_func.extract("month", Transaction.date).label("m"),
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0).label("total"),
-                sa_func.count(Transaction.id).label("cnt"),
-            )
-            .group_by("y", "m")
-            .all()
-        )
-        for y, m, tot, cnt in grouped_rows:
-            buckets.append(
-                {
-                    "group": f"{int(y):04d}-{int(m):02d}",
-                    "total": round(float(tot or 0), 2),
-                    "count": int(cnt or 0),
-                }
-            )
-    elif group_by == "week":
-        week_totals: dict[date, list[float | int]] = defaultdict(lambda: [0.0, 0])
-        for d, amt in stmt.with_entities(Transaction.date, Transaction.amount).all():
-            wk = d - timedelta(days=d.weekday())
-            week_totals[wk][0] = float(week_totals[wk][0]) + float(amt or 0)
-            week_totals[wk][1] = int(week_totals[wk][1]) + 1
-        for wk, (tot, cnt) in week_totals.items():
-            buckets.append(
-                {
-                    "group": wk.isoformat(),
-                    "total": round(float(tot), 2),
-                    "count": int(cnt),
-                }
-            )
-    elif group_by == "type":
-        grouped_rows = (
-            stmt.with_entities(
-                Transaction.type,
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                sa_func.count(Transaction.id),
-            )
-            .group_by(Transaction.type)
-            .all()
-        )
-        for ttype, tot, cnt in grouped_rows:
-            buckets.append(
-                {
-                    "group": ttype.value if hasattr(ttype, "value") else str(ttype),
-                    "total": round(float(tot or 0), 2),
-                    "count": int(cnt or 0),
-                }
-            )
-    else:
-        grouped_rows = (
-            stmt.with_entities(
-                Transaction.category,
-                sa_func.coalesce(sa_func.sum(Transaction.amount), 0),
-                sa_func.count(Transaction.id),
-            )
-            .group_by(Transaction.category)
-            .all()
-        )
-        for cat, tot, cnt in grouped_rows:
-            buckets.append(
-                {
-                    "group": cat,
-                    "total": round(float(tot or 0), 2),
-                    "count": int(cnt or 0),
-                }
-            )
+    groups = defaultdict(lambda: [0, 0])
+    for row in rows:
+        if group_by == "month":
+            group = row.date.strftime("%Y-%m")
+        elif group_by == "week":
+            group = (row.date - timedelta(days=row.date.weekday())).isoformat()
+        elif group_by == "type":
+            group = row.type
+        else:
+            group = row.category
+        groups[group][0] += row.minor
+        groups[group][1] += 1
+    buckets = [{"group": k, "total": total / 100, "count": count}
+               for k, (total, count) in groups.items()]
 
     if sort_by == "total_asc":
         buckets.sort(key=lambda b: (b["total"], b["group"]))
@@ -535,17 +437,7 @@ def _query_transactions(
     else:
         buckets.sort(key=lambda b: (-b["total"], -b["count"]))
 
-    total_amount = round(sum(b["total"] for b in buckets), 2)
-    total_count = sum(b["count"] for b in buckets)
-    return {
-        "dataset": "transactions",
-        "mode": "aggregate",
-        "group_by": group_by,
-        "basis": "actual",
-        "total_amount": total_amount,
-        "total_count": total_count,
-        "groups": buckets[:limit],
-    }
+    return {**result, "group_by": group_by, "groups": buckets[:limit]}
 
 
 def _query_budgets(
@@ -578,62 +470,36 @@ def _query_budgets(
         stmt = stmt.filter(Budget.amount <= float(args["max_amount"]))
 
     budgets = stmt.order_by(Budget.period_start.desc(), Budget.name.asc()).all()
-    rows: list[dict[str, Any]] = []
+    activity = Activity(db, user_id)
+    spent_by_id, covered = {}, 0
     if budgets:
-        min_start = min(b.period_start for b in budgets)
-        max_end = max(b.period_end for b in budgets)
-        cats_lower = list({b.category.lower() for b in budgets})
-        txns = (
-            db.query(
-                Transaction.category,
-                Transaction.date,
-                Transaction.amount,
-                Transaction.trip_id,
-            )
-            .filter(
-                (Transaction.user_id == user_id) & Transaction.workspace_id.is_(None),
-                Transaction.type == TransactionType.expense,
-                Transaction.date >= min_start,
-                Transaction.date <= max_end,
-                sa_func.lower(Transaction.category).in_(cats_lower),
-            )
-            .all()
-        )
-        for b in budgets:
-            b_cat = b.category.lower()
-            spent = sum(
-                float(t.amount or 0)
-                for t in txns
-                if t.category.lower() == b_cat
-                and (b.trip_id is None or t.trip_id == b.trip_id)
-                and b.period_start <= t.date <= b.period_end
-            )
-            limit_amt = float(b.amount or 0)
-            rows.append(
-                {
-                    "id": b.id,
-                    "name": b.name,
-                    "category": b.category,
-                    "amount": round(limit_amt, 2),
-                    "spent": round(spent, 2),
-                    "remaining": round(limit_amt - spent, 2),
-                    "period_start": b.period_start.isoformat(),
-                    "period_end": b.period_end.isoformat(),
-                }
-            )
+        start = date_from or min(b.period_start for b in budgets)
+        end = date_to or max(b.period_end for b in budgets)
+        spent_by_id, covered = activity.spending(budgets, activity.rows(start, end, kind="expense"))
+    rows = []
+    for b in budgets:
+        spent = spent_by_id[b.id] / 100
+        rows.append({
+            "id": b.id, "name": b.name, "category": b.category,
+            "amount": round(float(b.amount), 2), "spent": spent,
+            "remaining": round(float(b.amount) - spent, 2),
+            "period_start": b.period_start.isoformat(), "period_end": b.period_end.isoformat(),
+        })
 
     if mode == "rows":
         return {
             "dataset": "budgets",
+            "currency": activity.currency,
             "mode": "rows",
             "basis": "mixed",
             "total_count": len(rows),
             "rows": rows[:limit],
         }
     total_budgeted = round(sum(r["amount"] for r in rows), 2)
-    total_spent = round(sum(r["spent"] for r in rows), 2)
+    total_spent = covered / 100
     return {
         "dataset": "budgets",
+        "currency": activity.currency,
         "mode": "aggregate",
         "basis": "mixed",
         "count": len(rows),
@@ -810,10 +676,14 @@ def _query_plans(
             "rows": rows[:limit],
         }
     group_key = "status" if args.get("group_by") == "status" else "category"
-    grouped: dict[str, dict[str, Any]] = {}
+    totals: dict[str, float] = {}
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
     for r in rows:
-        k = r[group_key]
-        entry = grouped.setdefault(k, {"group": k, "total": 0.0, "count": 0})
+        k, currency = r[group_key], r["currency"].upper()
+        totals[currency] = round(totals.get(currency, 0) + r["amount"], 2)
+        entry = grouped.setdefault(
+            (k, currency), {"group": k, "currency": currency, "total": 0.0, "count": 0}
+        )
         entry["total"] = round(entry["total"] + r["amount"], 2)
         entry["count"] += 1
     groups = sorted(grouped.values(), key=lambda g: -g["total"])[:limit]
@@ -823,7 +693,9 @@ def _query_plans(
         "group_by": group_key,
         "basis": "planned",
         "count": len(rows),
-        "total_amount": round(sum(r["amount"] for r in rows), 2),
+        "currency": next(iter(totals)) if len(totals) == 1 else None,
+        "total_amount": next(iter(totals.values()), 0) if len(totals) <= 1 else None,
+        "totals_by_currency": totals,
         "groups": groups,
     }
 
@@ -875,16 +747,28 @@ def _query_investments(
             "total_count": len(rows),
             "rows": rows[:limit],
         }
-    total_cost = round(sum(r["cost_basis"] for r in rows), 2)
-    total_mkt = round(sum(r["market_value"] for r in rows), 2)
+    totals = {}
+    for row in rows:
+        unit = row["currency"].upper()
+        bucket = totals.setdefault(unit, {
+            "total_cost_basis": 0, "total_market_value": 0, "unrealized_gain": 0,
+        })
+        for field, source in (("total_cost_basis", "cost_basis"),
+                              ("total_market_value", "market_value"),
+                              ("unrealized_gain", "unrealized_gain")):
+            bucket[field] = round(bucket[field] + row[source], 2)
+    amount = None if len(totals) > 1 else 0
+    summary = next(iter(totals.values())) if len(totals) == 1 else {
+        "total_cost_basis": amount, "total_market_value": amount, "unrealized_gain": amount,
+    }
     return {
         "dataset": "investments",
         "mode": "aggregate",
         "basis": "actual",
         "count": len(rows),
-        "total_cost_basis": total_cost,
-        "total_market_value": total_mkt,
-        "unrealized_gain": round(total_mkt - total_cost, 2),
+        "currency": next(iter(totals)) if len(totals) == 1 else None,
+        "totals_by_currency": totals,
+        **summary,
         "groups": rows[:limit],
     }
 
@@ -900,6 +784,19 @@ def _tool_query_financial_data(engine: AIEngine, args: dict[str, Any]) -> dict[s
     limit = _clamp_int(args.get("limit"), 20, 1, 50)
 
     try:
+        if args.get("categories") is not None and not isinstance(args["categories"], list):
+            return {"error": "categories must be an array."}
+        if args.get("transaction_type") not in (None, "all", "expense", "income"):
+            return {"error": "Unknown transaction type."}
+        for field in ("min_amount", "max_amount"):
+            if args.get(field) is not None:
+                value = args[field]
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (str, float, int))
+                    or not math.isfinite(float(value))
+                ):
+                    return {"error": f"{field} must be a finite number."}
         if dataset == "transactions":
             return _query_transactions(engine.db, engine.user_id, args, mode, limit)
         if dataset == "budgets":
@@ -912,7 +809,7 @@ def _tool_query_financial_data(engine: AIEngine, args: dict[str, Any]) -> dict[s
             return _query_plans(engine.db, engine.user_id, args, mode, limit)
         if dataset == "investments":
             return _query_investments(engine.db, engine.user_id, args, mode, limit)
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
         return {"error": str(exc)}
 
     return {"error": f"Unknown dataset {dataset!r}"}
@@ -940,15 +837,6 @@ def _tool_list_user_views(engine: AIEngine) -> dict[str, Any]:
     }
 
 
-def _monthly_plan_factor(recurrence: Recurrence) -> float:
-    return {
-        Recurrence.daily: 30.0,
-        Recurrence.weekly: 4.33,
-        Recurrence.monthly: 1.0,
-        Recurrence.yearly: 1.0 / 12.0,
-    }.get(recurrence, 0.0)
-
-
 def _tool_run_cashflow_forecast(engine: AIEngine, args: dict[str, Any]) -> dict[str, Any]:
     months_ahead = _clamp_int(args.get("months_ahead"), 3, 1, 24)
     ctx = engine._gather_context(days=180)
@@ -957,7 +845,8 @@ def _tool_run_cashflow_forecast(engine: AIEngine, args: dict[str, Any]) -> dict[
 
     planned_monthly_income = 0.0
     planned_monthly_expenses = 0.0
-    once_items: list[tuple[PlanCategory, date, float]] = []
+    plans = []
+    currency = _user_currency(engine.db, engine.user_id)
     debt_minimum_monthly = 0.0
     today = financial_today(engine.db, engine.user_id)
 
@@ -970,28 +859,12 @@ def _tool_run_cashflow_forecast(engine: AIEngine, args: dict[str, Any]) -> dict[
             )
             .all()
         )
-        for p in plans:
-            amt = float(p.amount or 0)
-            if p.recurrence == Recurrence.once:
-                once_items.append((p.category, p.start_date, amt))
-                continue
-            factor = _monthly_plan_factor(p.recurrence)
-            if p.category == PlanCategory.income:
-                planned_monthly_income += amt * factor
-            elif p.category == PlanCategory.expense:
-                planned_monthly_expenses += amt * factor
-
         debts = engine.db.query(Debt).filter(Debt.user_id == engine.user_id).all()
         debt_minimum_monthly = sum(
             float(d.minimum_payment or 0)
             for d in debts
             if float(d.balance or 0) > 0
         )
-
-    monthly_proj_income = hist_monthly_income + planned_monthly_income
-    monthly_proj_expenses = (
-        hist_monthly_expenses + planned_monthly_expenses + debt_minimum_monthly
-    )
 
     projection: list[dict[str, Any]] = []
     cumulative_net = 0.0
@@ -1001,14 +874,12 @@ def _tool_run_cashflow_forecast(engine: AIEngine, args: dict[str, Any]) -> dict[
     for idx in range(1, months_ahead + 1):
         target_month_num = (today.month - 1 + idx) % 12 + 1
         target_year = today.year + (today.month - 1 + idx) // 12
-        m_inc = monthly_proj_income
-        m_exp = monthly_proj_expenses
-        for cat, sdate, amt in once_items:
-            if sdate.year == target_year and sdate.month == target_month_num:
-                if cat == PlanCategory.income:
-                    m_inc += amt
-                elif cat == PlanCategory.expense:
-                    m_exp += amt
+        month = date(target_year, target_month_num, 1)
+        plan_income, plan_expense = month_plan_totals(plans, month, currency)
+        planned_monthly_income += plan_income / months_ahead
+        planned_monthly_expenses += plan_expense / months_ahead
+        m_inc = round(hist_monthly_income + plan_income, 2)
+        m_exp = round(hist_monthly_expenses + plan_expense + debt_minimum_monthly, 2)
         m_net = m_inc - m_exp
         cumulative_net += m_net
         total_income += m_inc
@@ -1025,7 +896,8 @@ def _tool_run_cashflow_forecast(engine: AIEngine, args: dict[str, Any]) -> dict[
 
     return {
         "basis": "forecast",
-        "currency": _user_currency(engine.db, engine.user_id),
+        "currency": currency,
+        "excluded_foreign_plans": sum(1 for p in plans if p.currency.upper() != currency),
         "months_ahead": months_ahead,
         "historical_monthly_income": round(hist_monthly_income, 2),
         "historical_monthly_expenses": round(hist_monthly_expenses, 2),

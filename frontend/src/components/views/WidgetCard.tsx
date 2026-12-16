@@ -1081,6 +1081,7 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
       endStr,
       startMs,
       endMs,
+      currency: asStr(row.currency) ?? widget.currency,
       progress: Math.min(Math.max(progress, 0), 100),
       status,
       priority,
@@ -1140,7 +1141,7 @@ function GanttTimelineBody({ widget }: { widget: RenderedWidget }) {
                 >
                   {task.amount !== null && (
                     <span className="font-medium" style={{ color: "var(--fg-2)" }}>
-                      {formatCurrency(task.amount, widget.currency)}
+                      {formatCurrency(task.amount, task.currency)}
                     </span>
                   )}
                   {task.startStr && (
@@ -1217,7 +1218,7 @@ function TransactionsTableBody({ widget }: { widget: RenderedWidget }) {
             const type = asStr(row.type) ?? "expense";
             const amount = asNum(row.amount) ?? 0;
             const rowCurrency = asStr(row.currency) ?? widget.currency;
-            const isIncome = type === "income";
+            const isIncome = (type === "income") === (amount >= 0);
 
             return (
               <tr
@@ -1464,7 +1465,11 @@ export function WidgetCard({
         </div>
 
         {/* Visualization */}
-        <div className="flex-1 min-w-0">{renderWidgetBody(widget)}</div>
+        <div className="flex-1 min-w-0">
+          {typeof widget.data.notice === "string"
+            ? <EmptyWidgetBody message={widget.data.notice} />
+            : renderWidgetBody(widget)}
+        </div>
 
         {/* Truthful metadata footer */}
         <div
