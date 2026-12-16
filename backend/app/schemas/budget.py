@@ -35,6 +35,8 @@ class BudgetResponse(BaseModel):
 
 
 class BudgetComparison(BaseModel):
+    budget_id: str | None = None
+    budget_name: str | None = None
     category: str
     budget_amount: float
     actual_spent: float

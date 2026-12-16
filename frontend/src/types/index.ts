@@ -241,6 +241,8 @@ export interface TripSummary {
 }
 
 export interface BudgetComparison {
+  budget_id?: string | null;
+  budget_name?: string | null;
   category: string;
   budget_amount: number;
   actual_spent: number;

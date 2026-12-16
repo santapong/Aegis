@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { format } from "date-fns";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { plansAPI } from "@/lib/api";
-import { formatCurrency, cn, getPriorityColor } from "@/lib/utils";
+import { formatCurrency, cn, getPriorityColor, getActiveCurrency } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
 import { PageHeader } from "@/components/ui/page-header";
@@ -82,8 +83,8 @@ const defaultForm = {
   description: "",
   category: "expense" as PlanCategory,
   amount: "",
-  currency: "USD",
-  start_date: new Date().toISOString().split("T")[0],
+  currency: getActiveCurrency(),
+  start_date: format(new Date(), "yyyy-MM-dd"),
   end_date: "",
   recurrence: "once" as Recurrence,
   status: "planned" as PlanStatus,
@@ -247,7 +248,7 @@ export default function PlansPage() {
       description: form.description || null,
       category: form.category,
       amount: parseFloat(form.amount),
-      currency: form.currency,
+      currency: editingPlan ? form.currency : getActiveCurrency(),
       start_date: form.start_date,
       end_date: form.end_date || null,
       recurrence: form.recurrence,

@@ -18,7 +18,7 @@ import {
   differenceInDays,
 } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus, Calendar } from "lucide-react";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, getActiveCurrency } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ const buildDefaultForm = (date: Date) => ({
   description: "",
   category: "expense" as PlanCategory,
   amount: "",
-  currency: "USD",
+  currency: getActiveCurrency(),
   start_date: format(date, "yyyy-MM-dd"),
   end_date: "",
   recurrence: "once" as Recurrence,
@@ -243,7 +243,7 @@ export default function CalendarPage() {
       description: form.description || null,
       category: form.category,
       amount: parseFloat(form.amount),
-      currency: form.currency,
+      currency: getActiveCurrency(),
       start_date: form.start_date,
       end_date: form.end_date || null,
       recurrence: form.recurrence,

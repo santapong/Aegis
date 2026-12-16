@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { endOfMonth, format } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { budgetsAPI } from "@/lib/api";
@@ -95,15 +96,13 @@ function TemplateCategories({
   );
 }
 
-const defaultForm = {
+const newBudget = (today = new Date()) => ({
   name: "",
   amount: "",
   category: "",
-  period_start: new Date().toISOString().split("T")[0],
-  period_end: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)
-    .toISOString()
-    .split("T")[0],
-};
+  period_start: format(today, "yyyy-MM-dd"),
+  period_end: format(endOfMonth(today), "yyyy-MM-dd"),
+});
 
 export default function BudgetsPage() {
   const queryClient = useQueryClient();
@@ -134,7 +133,7 @@ export default function BudgetsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingBudget, setEditingBudget] = useState<Budget | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState(defaultForm);
+  const [form, setForm] = useState(() => newBudget());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showTemplates, setShowTemplates] = useState(false);
   const [templateIncome, setTemplateIncome] = useState("");
@@ -220,7 +219,7 @@ export default function BudgetsPage() {
   const closeForm = () => {
     setShowForm(false);
     setEditingBudget(null);
-    setForm(defaultForm);
+    setForm(newBudget());
     setErrors({});
   };
 
@@ -283,7 +282,7 @@ export default function BudgetsPage() {
 
   const chartData =
     comparison?.comparisons.map((c) => ({
-      category: c.category,
+      category: c.budget_name || c.category,
       Budget: c.budget_amount,
       Actual: c.actual_spent,
       over: c.over_budget,
@@ -385,7 +384,7 @@ export default function BudgetsPage() {
                     Budget vs Actual Spending
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Category comparison across your current budget period
+                    Each limit uses its own dates. Total spent counts each matching expense once.
                   </p>
                 </div>
                 {comparison?.period_start && comparison?.period_end && (
@@ -428,15 +427,14 @@ export default function BudgetsPage() {
       {comparison && comparison.comparisons.length > 0 && (
         <motion.div variants={staggerItem} className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <h2 className="text-base font-semibold text-foreground">Category Progress</h2>
+            <h2 className="text-base font-semibold text-foreground">Budget Progress</h2>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {comparison.comparisons.length} categor
-              {comparison.comparisons.length === 1 ? "y" : "ies"}
+              {comparison.comparisons.length} {comparison.comparisons.length === 1 ? "budget" : "budgets"}
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {comparison.comparisons.map((c) => {
-              const isOver = c.over_budget || c.usage_percent >= 100;
+              const isOver = c.over_budget;
               const isApproaching = !isOver && c.usage_percent >= 80;
               const barColorClass = isOver
                 ? "bg-[var(--bad)]"
@@ -446,14 +444,15 @@ export default function BudgetsPage() {
 
               return (
                 <Card
-                  key={c.category}
+                  key={c.budget_id || c.category}
                   className="rounded-2xl border border-border bg-card shadow-sm hover:shadow-md transition-shadow"
                 >
                   <CardContent className="p-5 pt-5 space-y-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-base font-semibold capitalize text-foreground">
-                          {c.category}
+                          {c.budget_name || c.category}
+                          {c.budget_name && <small className="ml-2 text-muted-foreground">{c.category}</small>}
                         </span>
                         {isOver ? (
                           <Badge variant="danger" className="gap-1">
