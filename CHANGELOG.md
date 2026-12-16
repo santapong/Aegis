@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- The demo and documentation now load the bundled Syne font, removing a
+  Google Fonts download that failed during the web preview build.
 - Prepared Ubuntu desktop build `0.1.0-6` with the shared financial fixes
   and support for testing the launcher on an isolated X11 display.
 - Money views and agent queries now use verified ledger activity after
