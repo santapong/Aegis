@@ -1,5 +1,8 @@
 # LINE setup and budget tools — 25 October 2026
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 Owner requirements: the QR/setup code expired before linking finished; use a
 24-hour new setup capability and add monthly spending/remaining budget replies
 plus useful LINE shortcuts. Source is the isolated
@@ -38,13 +41,13 @@ watchdog and Python address-space limits are not a hard aggregate memory cap.
   3.11, after the final reviewed-facts row lock and test repairs. Includes six
   new setup/tools cases and existing integration/read regressions. The two
   genuine PostgreSQL row-lock cases were skipped, not passed. See
-  [final backend log](out/backend-final.log).
+  final backend log (`out/backend-final.log`).
 - New-test lint passed. Its first check caught import ordering and naive
   test-clock construction; these were corrected without changing the expected
-  times. The original [failed check](out/lint.log) and
-  [passing rerun](out/lint-final.log) are retained.
+  times. The original failed check (`out/lint.log`) and
+  passing rerun (`out/lint-final.log`) are retained.
 - Source checks parsed six changed Python files and transpiled four TS/TSX
-  files. The subsequent full frontend [TypeScript check](out/types.log) passed
+  files. The subsequent full frontend TypeScript check (`out/types.log`) passed
   using frozen Bun dependencies on Node22. After that check, only a copy-error
   sentence changed; the final bundle and browser fallback were rechecked.
   Backend `uv lock --check --offline` also passed; the dependency delta from
@@ -102,7 +105,7 @@ Post-check n8n health/readiness both returned200, and both existing phone-pilot
 workflows remain inactive. [Cleanup](cleanup.json) confirms no task containers,
 no running watcher, no new database volume, and removal of temporary dependency
 trees. The task SSH forward is closed; source and logs remain for review.
-See [machine outcome](outcome.json) and [post-check Pi health](pi-health-after.log).
+See [machine outcome](outcome.json) and post-check Pi health (`pi-health-after.log`).
 
 The backend uses clock advancement for the 20/24-hour boundary; this is not an
 elapsed 24-hour handset soak. Real QR scanning/delivery and live provisioning

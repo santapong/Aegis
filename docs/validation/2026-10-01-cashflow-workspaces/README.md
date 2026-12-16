@@ -1,12 +1,15 @@
 # Personal and business cash-flow design verification
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 Checked October 1, 2026, approximately 22:10 Asia/Bangkok. Scope: new isolated static design prototype and its fictional calculation model. This is not implementation, migration, production API, integration or customer-usability verification.
 
 Live local review: **http://127.0.0.1:3105/**. [Design brief](../../design/2026-10-01-cashflow-workspaces/proposal.md) · [reference research](../../design/2026-10-01-cashflow-workspaces/references.md).
 
 ## Checks actually performed
 
-- Ten meaningful calculation tests passed. [Raw result](model-tests.log) covers both accepted stories, low cash before a positive month end, late receipts, deferred equipment, full and partial matching, unchanged fixture source, a transfer between included accounts versus a sending-only scope, future actual exclusion, mixed currency rejection and invalid scenario input. These do not cover a full production ledger/recurrence/accounting implementation.
+- Ten meaningful calculation tests passed. Raw result (`model-tests.log`) covers both accepted stories, low cash before a positive month end, late receipts, deferred equipment, full and partial matching, unchanged fixture source, a transfer between included accounts versus a sending-only scope, future actual exclusion, mixed currency rejection and invalid scenario input. These do not cover a full production ledger/recurrence/accounting implementation.
 - Desktop at the browser's default 1280 × 720: correct baseline values, loaded local fonts, original icon, no horizontal page overflow. No reference screenshot pixels were copied from competitors.
 - Personal purchase: −500 cash on 16 Oct and 3,900 closing cash; the explanation explicitly distinguishes the earlier negative date from month end. A chart-axis label initially rounded this small negative value to `0k`; formatting with one decimal preserves `−0.5k`. The corrected page was reloaded and captured.
 - Scenario form: a draft amount `1234.56`, title `Camera repair`, and date `2026-10-22` survived changing views and switching workspaces. Submitting produced 47,665.44 closing cash and 42,665.44 above the buffer. Applying a scenario did not change base records.

@@ -1,13 +1,16 @@
 # All-milestone execution evidence
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 October 2, 2026 · local fictional owner pilot. [Workflow](../../plans/2026-10-02-all-m-workflow.md), [M3 contract](../../design/014-business-cash-operations.md), [M4 contract](../../design/015-workspace-line-capture.md). Implementation source is a dirty working tree on `agent/comet-asset-prompt`, based on `e2c4a9c`; HEAD alone does not identify this feature.
 
 ## Proven M3 checks
 
-- Combined M0–M3 SQLite API suite: **54 passed, 3 PostgreSQL-only skips**; [`cash-m0-m3-sqlite-r2.log`](cash-m0-m3-sqlite-r2.log).
-- Combined M0–M3 genuine PostgreSQL API suite: **57 passed**, including three concurrency cases; [`cash-m0-m3-postgres-r2.log`](cash-m0-m3-postgres-r2.log). Each case uses a disposable schema in `aegis_cash_test`; it does not touch the public pilot rows.
-- Populated M2→M3 migration preservation, repeat upgrade, unused downgrade/reupgrade and populated downgrade refusal passed on [SQLite](m3-migration-sqlite-r3.log) and [PostgreSQL](m3-migration-postgres-r3.log). IDs/values/payment links/import decisions/reservations and ordinary indexes survive; cash 940/close 900/headroom 800 remain exact.
-- Task-local pilot was backed up before additive migration; [`pilot-m3-upgrade.log`](pilot-m3-upgrade.log). Restored pilot checks prove all table rows, forecasts, business weeks, saved payload/hash and variance equal at that checkpoint; [`m3-backup-restore.log`](m3-backup-restore.log). Private disposable dumps remain outside the repo at `/mnt/data/aegis-all-m-2026-10-02/`. A later browser date edit changed October15→16 after this backup checkpoint; this proof is scoped to the saved backup, not that later edit.
+- Combined M0–M3 SQLite API suite: **54 passed, 3 PostgreSQL-only skips**; `cash-m0-m3-sqlite-r2.log`.
+- Combined M0–M3 genuine PostgreSQL API suite: **57 passed**, including three concurrency cases; `cash-m0-m3-postgres-r2.log`. Each case uses a disposable schema in `aegis_cash_test`; it does not touch the public pilot rows.
+- Populated M2→M3 migration preservation, repeat upgrade, unused downgrade/reupgrade and populated downgrade refusal passed on SQLite (`m3-migration-sqlite-r3.log`) and PostgreSQL (`m3-migration-postgres-r3.log`). IDs/values/payment links/import decisions/reservations and ordinary indexes survive; cash 940/close 900/headroom 800 remain exact.
+- Task-local pilot was backed up before additive migration; `pilot-m3-upgrade.log`. Restored pilot checks prove all table rows, forecasts, business weeks, saved payload/hash and variance equal at that checkpoint; `m3-backup-restore.log`. Private disposable dumps remain outside the repo at `/mnt/data/aegis-all-m-2026-10-02/`. A later browser date edit changed October15→16 after this backup checkpoint; this proof is scoped to the saved backup, not that later edit.
 - The finite verification runner actually executed lint, session checks and the production build with source hashes unchanged: [`workflow-m3/result.json`](workflow-m3/result.json). New navigation fixes triggered a final run: **192 backend passes, 3 PostgreSQL-only skips, lint/session/build pass**, with unchanged source hashes at each stage; [`workflow-m3-final/result.json`](workflow-m3-final/result.json). Subsequent M4 implementation needs its own final verification.
 
 ## Visible browser behavior
@@ -35,19 +38,19 @@ The local UI briefly connected new business components to the older M2 server an
 
 | Check | Executed result | Evidence |
 | --- | --- | --- |
-| Combined M0–M4 cash API, SQLite | 62 passed; 4 genuine-PostgreSQL-only skips | [Cash SQLite log](workflow-m4-final/cash_sqlite.log) |
-| Combined M0–M4 cash API, actual PostgreSQL 16 | 66 passed, including four concurrency cases | [Cash PostgreSQL log](workflow-m4-final/cash_postgres.log) |
-| Full backend regression | 200 passed; 4 PostgreSQL-only skips | [Backend log](workflow-m4-final/backend.log) |
+| Combined M0–M4 cash API, SQLite | 62 passed; 4 genuine-PostgreSQL-only skips | Cash SQLite log (`workflow-m4-final/cash_sqlite.log`) |
+| Combined M0–M4 cash API, actual PostgreSQL 16 | 66 passed, including four concurrency cases | Cash PostgreSQL log (`workflow-m4-final/cash_postgres.log`) |
+| Full backend regression | 200 passed; 4 PostgreSQL-only skips | Backend log (`workflow-m4-final/backend.log`) |
 | Scoped cash/LINE lint, standalone types/session and production build | All executed stages pass; source unchanged throughout the run | [Full run result](workflow-m4-final/result.json) |
 | Final narrow-layout change | Only Settings page and LINE component changed; backend/test/migration/CI sources unchanged. Types/session/build pass again; 41/41 pages | [Source delta](verification-delta.json), [final frontend result](workflow-m4-responsive/result.json) |
-| M3/M4 migrations and workflow/rehearsal/restore scripts lint | Pass | [Script lint](migration-workflow-lint.log) |
-| Populated M3→M4 migration, SQLite/PostgreSQL | All previous values/IDs/links/snapshots and LINE history retained; legacy destinations null; repeat upgrade and unused downgrade/reupgrade pass; populated/history-after-unlink downgrade refused | [SQLite](m4-migration-sqlite.log), [PostgreSQL](m4-migration-postgres.log) |
-| Fictional pilot upgrade and restored backup | All public application-table rows, forecasts, weekly values and saved payload/hash/variance equal | [Upgrade](pilot-m4-upgrade.log), [restore](m4-backup-restore.log) |
+| M3/M4 migrations and workflow/rehearsal/restore scripts lint | Pass | Script lint (`migration-workflow-lint.log`) |
+| Populated M3→M4 migration, SQLite/PostgreSQL | All previous values/IDs/links/snapshots and LINE history retained; legacy destinations null; repeat upgrade and unused downgrade/reupgrade pass; populated/history-after-unlink downgrade refused | SQLite (`m4-migration-sqlite.log`), PostgreSQL (`m4-migration-postgres.log`) |
+| Fictional pilot upgrade and restored backup | All public application-table rows, forecasts, weekly values and saved payload/hash/variance equal | Upgrade (`pilot-m4-upgrade.log`), restore (`m4-backup-restore.log`) |
 | Final visible browser warning/error interval | None after 08:20 UTC in this controlled tab | [Console](line-console-final.json) |
 
 Full-run source hash: `a3553db24e2d9471cb6e93855c34900ca9b154d40201b44d4380064620b002f6`. Final layout source hash: `9ee17346071c794e19090c15baa464dfb4453bb5a006a02bc5719de62cb5b5b8`. These manifest hashes identify the dirty source used by selected checks; they are not release commits. Existing warnings concern Passlib crypt, the debts route regex, pytest discovery and Node module registration; no security certification follows from these passing checks.
 
-The initial dedicated LINE suites passed [24 SQLite checks/1 PostgreSQL skip](m4-line-sqlite.log) and [9 actual PostgreSQL checks](m4-line-postgres.log). The first run's one failure was a test helper requesting `/state` instead of the actual workspace route, corrected without weakening its financial assertions. The final combined/full suites include these cases. M4 tests cover an intentional interruption after shared cash flush and before reply construction: no receipt/cash/audit/confirmed draft survives, and retrying the same event ID posts once. Delivery remains mocked in these tests.
+The initial dedicated LINE suites passed 24 SQLite checks/1 PostgreSQL skip (`m4-line-sqlite.log`) and 9 actual PostgreSQL checks (`m4-line-postgres.log`). The first run's one failure was a test helper requesting `/state` instead of the actual workspace route, corrected without weakening its financial assertions. The final combined/full suites include these cases. M4 tests cover an intentional interruption after shared cash flush and before reply construction: no receipt/cash/audit/confirmed draft survives, and retrying the same event ID posts once. Delivery remains mocked in these tests.
 
 ### M4 visible Settings task
 
@@ -66,7 +69,7 @@ Backups `pilot-pre-m4.dump` and `pilot-m4.dump` stay outside Git at `/mnt/data/a
 
 The [criterion audit](completion-audit.md) maps every M0.1–M4.4 package and names each remaining gate. The [LINE pilot runbook](../../releases/2026-10-02-m4-line-capture.md) and [bounded connector research](../../plans/2026-10-02-next-connector-evidence.md) make the next work reviewable. Direct Meta developer pages returned 429; publisher collections provide limited technical evidence, not fully rechecked terms/pricing or a selected connector.
 
-Saved a narrow reusable procedure in [Aegis cash integration checks](/home/santapong/.codex/skills/aegis-design-spec/references/cash-integration.md), linked from the skill entrypoint. Skill-creator structural validation passes; the cash/clock/migration/atomicity procedure has local execution evidence, but no independent skill forward-test or other-project validation was performed. Reversible backup and learning record remain outside the repo.
+Saved a narrow reusable procedure in Aegis cash integration checks (local reference), linked from the skill entrypoint. Skill-creator structural validation passes; the cash/clock/migration/atomicity procedure has local execution evidence, but no independent skill forward-test or other-project validation was performed. Reversible backup and learning record remain outside the repo.
 
 At this pre-review checkpoint, real authorized LINE use, a next-connector decision from that use, independent reviewer sign-off, owner comprehension feedback, remote CI and release rollout remained open. The subsequent review sections below close only the independent code/packaging review gates. No commit, push, tag, public app deployment, real credential change or external message occurred.
 
@@ -78,7 +81,7 @@ Final repaired source hash: `c96f75fc359be021ede5b04b864fc3a703bd7e306cb7b2d94e9
 
 The first repair run exposed a real chat-owner/FK lock inversion, fixed through scoped `FOR NO KEY UPDATE`; another test case required separate async request portals to model separate server workers. Failed logs are retained alongside the final passing checks; assertions were not relaxed. Old target-less resource audit keys remain immutable and ambiguous retries reject 409; newly reviewed actions use a new key.
 
-The [11-file source delta](review-repair/source-delta.json) contains no frontend or migration change. Earlier responsive types/session/build and migration rehearsals therefore remain applicable to their unchanged inputs. The [current-code restore comparison](review-repair/restore-current-code.log) passed all public application rows, forecasts, business weeks and saved payload/hash/variance equality before the later live-preview observation fixtures. These replace the pre-review code-check claim above; they do not replace its historical browser/restore checkpoint.
+The [11-file source delta](review-repair/source-delta.json) contains no frontend or migration change. Earlier responsive types/session/build and migration rehearsals therefore remain applicable to their unchanged inputs. The current-code restore comparison (`review-repair/restore-current-code.log`) passed all public application rows, forecasts, business weeks and saved payload/hash/variance equality before the later live-preview observation fixtures. These replace the pre-review code-check claim above; they do not replace its historical browser/restore checkpoint.
 
 The exact local API was restarted once after the source-frozen gates passed. Its [health](review-repair/api-reloaded-health.json) is healthy; the unchanged 1.0.0 health version is not a new release tag. The [live authenticated preview probe](review-repair/live-preview.json) creates two labeled fictional workspaces under the existing local owner: a 65.00 matched historical record is preserved after refused legacy edit/delete; same-target retry returns its original result while a second document rejects 409 and stays open; saved 5,000 versus recorded 5,500 attributes 500 to opening changes and 0 to unexplained, keeping the saved payload unchanged. No real credentials/channel/messages were involved. The script remains task-local outside Git. These extra fixtures occurred after the restore comparison, so that equality proof retains its earlier checkpoint.
 

@@ -1,5 +1,8 @@
 # Fresh container installation check
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 October 2, 2026. Local, fictional fixtures only. Linux/amd64; Docker 29.8. A successful local image build/start is not remote CI, a public deployment or real LINE delivery.
 
 ## Result and source
@@ -18,9 +21,9 @@ Final input manifest: `0855752f343c865fb21a092896dbee73b4f6ad4be2e10fcc89b3ac410
 
 ## Repairs and retained failures
 
-The original backend image built but could not start: installing directly from `pyproject.toml` selected SQLAlchemy 2.1.2, whose bare PostgreSQL URL selects an absent psycopg3 driver. The reviewed lock uses SQLAlchemy 2.0.49/psycopg2. Backend Docker and CI now export the lock with `--locked` and install pinned hash-checked requirements. [First startup failure](api-start-first.log), [repaired backend build](backend-build-r2.log), [upstream default-driver change](https://docs.sqlalchemy.org/en/21/changelog/migration_21.html). This repairs the build resolution; application/DB source and lock contents were not changed.
+The original backend image built but could not start: installing directly from `pyproject.toml` selected SQLAlchemy 2.1.2, whose bare PostgreSQL URL selects an absent psycopg3 driver. The reviewed lock uses SQLAlchemy 2.0.49/psycopg2. Backend Docker and CI now export the lock with `--locked` and install pinned hash-checked requirements. First startup failure (`api-start-first.log`), repaired backend build (`backend-build-r2.log`), [upstream default-driver change](https://docs.sqlalchemy.org/en/21/changelog/migration_21.html). This repairs the build resolution; application/DB source and lock contents were not changed.
 
-The first frontend attempt ended with exit 130, cause unknown. A single deliberate retry produced the actionable `/changelog` ENOENT: the frontend-only build context omitted root `CHANGELOG.md`. The frontend Dockerfile now builds from the repository root and copies the canonical changelog into builder/runner. A Dockerfile-specific deny-by-default context admits frontend files/changelog while excluding local dependencies, outputs and environment files. Makefile, Compose and both publishing matrices use the same context. [Failed retry](frontend-build-r2.log), [repaired build](frontend-build-r3.log). No publishing job was triggered.
+The first frontend attempt ended with exit 130, cause unknown. A single deliberate retry produced the actionable `/changelog` ENOENT: the frontend-only build context omitted root `CHANGELOG.md`. The frontend Dockerfile now builds from the repository root and copies the canonical changelog into builder/runner. A Dockerfile-specific deny-by-default context admits frontend files/changelog while excluding local dependencies, outputs and environment files. Makefile, Compose and both publishing matrices use the same context. Failed retry (`frontend-build-r2.log`), repaired build (`frontend-build-r3.log`). No publishing job was triggered.
 
 The same single owner-authorized independent reviewer inspected these packaging changes and found no actionable findings. Its offline exports independently confirmed 84 runtime and 103 CI requirements pinned and hashed. See [review ledger](../independent-review.md).
 
@@ -37,7 +40,7 @@ The first probe could not reach the host: containers on the internal-only networ
 
 Not executed: full Compose bring-up, dev-overlay hot reload, public TLS/proxy setup, ARM64 image build, remote CI/security/publish jobs, production load, a customer migration, real mobile/LINE delivery or owner comprehension. Base images/build tools are not fully digest-pinned. No claim of launched self-hosted or managed subscriptions follows from this rehearsal.
 
-Final resource state: [cleanup receipt](cleanup.json) proves removal of only the five exact labeled release-check containers and their disposable volumes/networks. Their stopped state was observed after interruption before removal; it is not a fresh running-health claim. [ARQ log](worker-start-and-stop.log) shows idle startup and zero completed jobs. Its inherited HTTP API healthcheck is unsuitable for a worker; worker health/job execution is not certified. The original pilot database and reviewed images are preserved; the original transient preview definitions are absent and the preview is currently stopped.
+Final resource state: [cleanup receipt](cleanup.json) proves removal of only the five exact labeled release-check containers and their disposable volumes/networks. Their stopped state was observed after interruption before removal; it is not a fresh running-health claim. ARQ log (`worker-start-and-stop.log`) shows idle startup and zero completed jobs. Its inherited HTTP API healthcheck is unsuitable for a worker; worker health/job execution is not certified. The original pilot database and reviewed images are preserved; the original transient preview definitions are absent and the preview is currently stopped.
 
 ## Worker heartbeat repair after reconciliation
 

@@ -1,5 +1,8 @@
 # Serial Aegis verification on Raspberry Pi
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 Check date: October 23, 2026, Asia/Bangkok. The owner reported Kali CPU saturation/hanging and requested Raspberry Pi testing. Earlier verification had run several local pytest/Next/n8n jobs concurrently without CPU quotas on a four-core workstation. Kali had recently rebooted at inspection; no Aegis test/build process remained. The historical cause of the hang is not established by that snapshot.
 
 ## Runtime and boundaries
@@ -16,10 +19,10 @@ One heavy job ran at a time. For the PostgreSQL run, `cpu.max` was `75000 100000
 
 | Check | Actual outcome |
 | --- | --- |
-| Full backend suite on ARM64/Python3.11-series | [260 passed, 18 skipped](backend-sqlite.log),152.05 seconds |
-| Selected ledger/integration/report suite with real disposable PostgreSQL | [56 passed](backend-postgres.log),49.90 seconds; includes actual concurrent money/identity cases |
-| ARM64 frontend production build | [Passed, 43 static pages](frontend-build.log), one page worker |
-| Sequential TypeScript + exact-money client checks | [Types passed](frontend-types.log); [client boundary checks passed](frontend-client.log) |
+| Full backend suite on ARM64/Python3.11-series | 260 passed, 18 skipped (`backend-sqlite.log`),152.05 seconds |
+| Selected ledger/integration/report suite with real disposable PostgreSQL | 56 passed (`backend-postgres.log`),49.90 seconds; includes actual concurrent money/identity cases |
+| ARM64 frontend production build | Passed, 43 static pages (`frontend-build.log`), one page worker |
+| Sequential TypeScript + exact-money client checks | Types passed (`frontend-types.log`); client boundary checks passed (`frontend-client.log`) |
 | Native ARM64 n8n2.33.3 | [Three inactive fixtures passed](n8n-fixture-results.json); zero HTTP nodes, network disabled |
 
 The full backend run's 18 skips were not reported as passes. The subsequent PostgreSQL scope exercises the dedicated database fixtures; some read-adapter fixtures within that selected run remain SQLite. Existing deprecation warnings are retained in logs.
@@ -30,6 +33,6 @@ Live LINE/OCR credentials, real message delivery, owner account cutover and prod
 
 ## Final cleanup and observation
 
-All task test containers and the disposable PostgreSQL volume were removed. The watchdog was stopped. Production n8n still had its October18 start timestamp and returned readiness200; no live workflow/database/channel was changed. [Post-test health](pi-health-after.log) is retained, including unrelated endpoints that were already unavailable before testing. Kali had no owned Aegis test/build/preview process and no Docker containers at the final check; other desktop/browser/I/O activity remained.
+All task test containers and the disposable PostgreSQL volume were removed. The watchdog was stopped. Production n8n still had its October18 start timestamp and returned readiness200; no live workflow/database/channel was changed. Post-test health (`pi-health-after.log`) is retained, including unrelated endpoints that were already unavailable before testing. Kali had no owned Aegis test/build/preview process and no Docker containers at the final check; other desktop/browser/I/O activity remained.
 
 Across the serial verification stages the sampled peak summed RSS was 985.7MiB. No watchdog threshold triggered. The one-worker Next configuration is persisted in source; a page-worker setting alone does not impose a whole-build CPU quota. Future heavy Aegis verification should use the qualified serial remote procedure rather than another concurrent local wave.

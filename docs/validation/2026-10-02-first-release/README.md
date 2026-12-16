@@ -1,5 +1,8 @@
 # First cash-planning release — local validation
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 October 2, 2026 · **M0–M1 implemented and verified locally for an owner pilot.** No production deployment, commit, push or version tag was made. The public landing and earlier fictional demo remain separate artifacts. See the [release guide](../../releases/2026-10-02-first-cashflow-release.md) and [implementation plan](../../plans/2026-10-02-cashflow-implementation.md).
 
 ## Source and environment
@@ -14,17 +17,17 @@ Local checks used Python 3.11.11, FastAPI 0.136.1, Pydantic 2.13.4, SQLAlchemy 2
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Full backend regression, including MCP and LINE | 157 passed, 1 skipped | [backend-regression.log](backend-regression.log) |
-| Cash API on actual PostgreSQL, including concurrent confirmation | 20 passed | [cash-postgres-tests.log](cash-postgres-tests.log) |
-| Cash API on SQLite | 19 passed, 1 skipped | [cash-sqlite-tests.log](cash-sqlite-tests.log) |
-| Legacy MCP ownership and cash-edit restrictions | 7 passed | [mcp-regression.log](mcp-regression.log) |
-| Frontend types | Exit 0 | [frontend-types.log](frontend-types.log) |
-| Production frontend build | Exit 0; 41 pages generated | [frontend-build.log](frontend-build.log) |
-| New cash Python and rehearsal/restore scripts, Ruff | Passed | [cash-lint.log](cash-lint.log) |
-| API session and validation checks, Node and Bun | Passed | [client-session-checks.log](client-session-checks.log), [client-session-bun.log](client-session-bun.log) |
-| Migration rehearsal with legacy rows, SQLite | Passed | [migration-sqlite.log](migration-sqlite.log) |
-| Migration rehearsal with legacy rows, PostgreSQL | Passed | [migration-postgres.log](migration-postgres.log) |
-| Local dump/restore comparison | Table counts and every base forecast equal | [backup-restore.log](backup-restore.log) |
+| Full backend regression, including MCP and LINE | 157 passed, 1 skipped | backend-regression.log |
+| Cash API on actual PostgreSQL, including concurrent confirmation | 20 passed | cash-postgres-tests.log |
+| Cash API on SQLite | 19 passed, 1 skipped | cash-sqlite-tests.log |
+| Legacy MCP ownership and cash-edit restrictions | 7 passed | mcp-regression.log |
+| Frontend types | Exit 0 | frontend-types.log |
+| Production frontend build | Exit 0; 41 pages generated | frontend-build.log |
+| New cash Python and rehearsal/restore scripts, Ruff | Passed | cash-lint.log |
+| API session and validation checks, Node and Bun | Passed | client-session-checks.log, client-session-bun.log |
+| Migration rehearsal with legacy rows, SQLite | Passed | migration-sqlite.log |
+| Migration rehearsal with legacy rows, PostgreSQL | Passed | migration-postgres.log |
+| Local dump/restore comparison | Table counts and every base forecast equal | backup-restore.log |
 | Fresh browser console after reload and guide navigation | No warning/error entries in observed interval | [browser-console.json](browser-console.json) |
 | Working-tree whitespace check | Passed | `git diff --check` |
 

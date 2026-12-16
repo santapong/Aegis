@@ -1,5 +1,8 @@
 # Independent cash review
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 October 2, 2026. The owner explicitly authorized **one independent reviewer**. Agent `/root/independent_cash_review` reviewed the M0–M4 cash extension against the final responsive source manifest, including shared older cash boundaries; 29 relevant source hashes matched. No other agent was used. The first verdict was **changes requested**, with four reproduced findings on guarded disposable PostgreSQL schemas.
 
 | Priority | Finding | Repair and current verification state |
@@ -9,7 +12,7 @@ October 2, 2026. The owner explicitly authorized **one independent reviewer**. A
 | P2 | Operation/body retry hash omitted route target; a request to documentB returned documentA’s success | Resource ID added to every resource-target mutation hash. Same-target replay remains identical; different-target use returns409. Old target-less audit hashes stay immutable and ambiguous retries return 409; refreshed deliberate actions use a new key. Independent repair review passed; combined regression gates passed. |
 | P2 | Snapshot counterfactual included later source anchors that the saved forecast had not used, attributing a known 500.00 opening difference as unexplained | Use immutable `forecast.base.anchors`, consistent with displayed saved cash effects. Payload/hash remain unchanged. Independent repair review passed; combined regression gates passed. |
 
-The reviewer’s [original failing cases](independent-review-original/test_review_repro.py), [race log](independent-review-original/postgres-races.log) and [anchor log](independent-review-original/snapshot-anchor.log) are retained. Their after-read race barriers intentionally cannot complete under the repaired serialization boundary; permanent regressions observe actual PostgreSQL blocking and test both allowed serial orders instead.
+The reviewer’s [original failing cases](independent-review-original/test_review_repro.py), race log (`independent-review-original/postgres-races.log`) and anchor log (`independent-review-original/snapshot-anchor.log`) are retained. Their after-read race barriers intentionally cannot complete under the repaired serialization boundary; permanent regressions observe actual PostgreSQL blocking and test both allowed serial orders instead.
 
 The first repair run passed9 SQLite cases (9 PostgreSQL-only skips), and16 PostgreSQL cases with2 LINE-race failures. The real contention tests exposed an owner-lock/foreign-key cycle: chat held `users FOR UPDATE` while waiting for a cash transaction; adoption held that transaction while its cash/audit records needed a foreign-key share lock on the owner. Chat owner serialization now uses `FOR NO KEY UPDATE`, verified by PostgreSQL SQL compilation; this still excludes competing owner locks while permitting foreign-key `KEY SHARE`. The failed log is retained; a focused rerun and combined gates must confirm the remedy. This failure did not justify restarting the healthy database or weakening the race assertions.
 
@@ -17,11 +20,11 @@ Covered initial-review scope: shared cash writer/forecast, adoption/matching/rev
 
 ## Repair re-review verdict
 
-The same reviewer returned **no actionable findings remaining within the reviewed repair scope**. All 343 manifest entries matched source hash `c96f75fc359be021ede5b04b864fc3a703bd7e306cb7b2d94e966aab2f2f3cca`. The original retry and anchor reproductions independently reran successfully: [2 passed](review-repair/independent-originals-passed.log). The reviewer inspected the actual-contention LINE race result: [2 passed](review-repair/line-lock-postgres-r3.log). No source was modified during review. This verdict was delivered while the combined regression workflow was still running.
+The same reviewer returned **no actionable findings remaining within the reviewed repair scope**. All 343 manifest entries matched source hash `c96f75fc359be021ede5b04b864fc3a703bd7e306cb7b2d94e966aab2f2f3cca`. The original retry and anchor reproductions independently reran successfully: 2 passed (`review-repair/independent-originals-passed.log`). The reviewer inspected the actual-contention LINE race result: 2 passed (`review-repair/line-lock-postgres-r3.log`). No source was modified during review. This verdict was delivered while the combined regression workflow was still running.
 
 R2 fixed the actual owner/FK deadlock and passed the assignment-first LINE case. Its remaining legacy-first failure stalled before the competing SQL statement: a synchronous database callback in one async TestClient portal prevented the next request entering that same event loop. R3 gives LINE its own request portal to model separate workers; both serial orders now observe actual PostgreSQL contention and pass without reducing the assertions. The original failed logs remain retained.
 
-The current-code restored-pilot check also passes all public table rows, forecasts, weeks and saved payload/hash/variance equality: [restore log](review-repair/restore-current-code.log). It preceded any additional live-preview fixture introduced for final observation.
+The current-code restored-pilot check also passes all public table rows, forecasts, weeks and saved payload/hash/variance equality: restore log (`review-repair/restore-current-code.log`). It preceded any additional live-preview fixture introduced for final observation.
 
 ## Combined verification completed
 

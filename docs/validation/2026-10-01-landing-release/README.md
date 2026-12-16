@@ -1,5 +1,8 @@
 # Public landing release evidence
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 Checked October 1, 2026, Asia/Bangkok. [Release notes and reproduction](../../deployment/landing-first-2026-10-01.md).
 
 Live: https://draveniq-aegis-landing.vercel.app
@@ -10,7 +13,7 @@ Live: https://draveniq-aegis-landing.vercel.app
 | [source-manifest.json](source-manifest.json) | 40 reviewed frozen source entries, branch/base and hashes |
 | [artifact-manifest.json](artifact-manifest.json) | 74 static files and hashes |
 | [upload-dry-run.json](upload-dry-run.json) | Actual prebuilt upload list |
-| [build.log](build.log) | Successful build, type checking and static export |
+| build.log | Successful build, type checking and static export |
 | [production-http-checks.json](production-http-checks.json) | 22 public 200 responses matching frozen bytes; three expected 404s |
 | [production-console.json](production-console.json) | No captured error/warning messages during the checked live flow |
 | [production-desktop.png](production-desktop.png) | Live root at default 1280 × 720 viewport |

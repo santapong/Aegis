@@ -21,4 +21,4 @@ Local board: `http://127.0.0.1:3102/`, task-owned user service `aegis-chart-rese
 
 ## Learning
 
-Owner acceptance and scoped lessons are recorded in the new [canonical spec](../../design/012-aegis-design-spec.md), [Aegis skill](/home/santapong/.codex/skills/aegis-design-spec/SKILL.md), and [general explanation skill](/home/santapong/.codex/skills/product-explanation-design/SKILL.md). See the [learning record](/home/santapong/.codex/learning/records/2026-09-28-aegis-design-and-explanation.md) for evidence, limits, and rollback.
+Owner acceptance and scoped lessons are recorded in the new [canonical spec](../../design/012-aegis-design-spec.md), Aegis skill (local reference), and general explanation skill (local reference). See the learning record (local reference) for evidence, limits, and rollback.
