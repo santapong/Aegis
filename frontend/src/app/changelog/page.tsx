@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getChangelogEntries, renderInline } from "@/lib/changelog";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,19 +55,30 @@ export default function ChangelogPage() {
     <>
       <PublicPageHeader />
       <AppPagePadding>
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-3xl mx-auto space-y-6" style={{ overflowWrap: "anywhere" }}>
         <PageHeader code="LOG" title="Changelog" subtitle="Every Aegis release, in order" />
 
         <div className="space-y-4">
           {entries.map((entry) => (
             <Card key={entry.version}>
               <CardContent className="p-6">
-                <div className="flex items-center gap-3 mb-4">
-                  <h3 className="text-lg font-semibold font-mono">v{entry.version}</h3>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
+                  <h3 className="text-lg font-semibold font-mono">
+                    {entry.version.startsWith("desktop-")
+                      ? "Desktop " + entry.version.slice("desktop-".length)
+                      : "v" + entry.version}
+                  </h3>
                   {entry.date && (
-                    <span className="text-xs text-muted-foreground">{entry.date}</span>
+                    <span className="whitespace-nowrap text-xs text-muted-foreground">{entry.date}</span>
                   )}
                 </div>
+                {entry.version.startsWith("desktop-") && (
+                  <p className="mb-4 text-sm">
+                    <Link className="underline underline-offset-4" href="/docs/guides/linux-desktop">
+                      Install, update or restore Aegis Desktop
+                    </Link>
+                  </p>
+                )}
                 <div className="space-y-4">
                   {entry.groups.map((group) => (
                     <div key={group.heading}>

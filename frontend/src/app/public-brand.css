@@ -1,0 +1,8 @@
+/* Public Union artwork keeps its original ink colors across workspace themes. */
+.theme-horizon [data-theme^="horizon-"] .aegis-brand {
+  color: #123d32;
+}
+
+.theme-horizon-dark [data-theme^="horizon-"] .aegis-brand {
+  color: #dce9af;
+}

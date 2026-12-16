@@ -3,6 +3,96 @@ export type TopicSection = { id:string; title:string; paragraphs:string[]; steps
 export type AdditionalTopic = { slug:string; title:string; description:string; audience:"guides"|"developers"; category:DocCategoryId; kind:string; outcome:string; keywords:string; sections:TopicSection[] };
 export const additionalTopics:AdditionalTopic[] = [
   {
+    "slug": "linux-desktop",
+    "title": "Use Aegis Desktop on Ubuntu",
+    "description": "Install the offline Linux app, keep your vault through an upgrade, and restore an encrypted backup.",
+    "audience": "guides",
+    "category": "start",
+    "kind": "Ubuntu 24.04",
+    "outcome": "A ledger you can reopen and an encrypted recovery copy under your control.",
+    "keywords": "aegis desktop ubuntu linux .deb amd64 download install upgrade 0.1.0-6 local encrypted backup restore recovery vault passphrase",
+    "sections": [
+      {
+        "id": "install",
+        "title": "Choose the right installation",
+        "paragraphs": [
+          "Desktop 0.1.0-6 runs on Ubuntu 24.04 amd64. It stores one personal ledger per Linux profile. Online sign-in, AI, market feeds, LINE, payments and bank sync are unavailable in this edition.",
+          "For a new system installation, check the unsigned package against the release SHA-256 and open it with App Center. A source archive requires a build. An existing per-user trial needs its own update path. Look for desktop/PER-USER.md in the project."
+        ],
+        "code": {
+          "label": "Check the active version in a terminal",
+          "code": "command -v aegis-desktop\naegis-desktop --version"
+        }
+      },
+      {
+        "id": "first-open",
+        "title": "Open your vault",
+        "paragraphs": [
+          "Find Aegis in Activities. Unlock an existing vault with its passphrase. If you expected records and see Create your vault, stop and check your Linux account and data directory.",
+          "On a new profile, choose the currency and create a unique passphrase of at least 12 characters. Keep it safe. There is no online reset. Web records do not move automatically."
+        ],
+        "steps": [
+          "Select Add transaction and save an expense with a date, amount and category.",
+          "Check the monthly total and recent transactions. Lock with Ctrl+L, reopen and verify the saved entry.",
+          "Choose Back up or press Ctrl+B and save a separate encrypted copy to a trusted location."
+        ]
+      },
+      {
+        "id": "upgrade",
+        "title": "Update without replacing your records",
+        "paragraphs": [
+          "Save an encrypted backup, note a familiar budget and balance, and close Aegis. Use the same installation method. An older per-user launcher can take precedence over a newer system copy.",
+          "The tested path goes from 0.1.0-4 to 0.1.0-6. Check the version and compare your records after unlocking. If they differ, stop entering data and preserve both copies."
+        ]
+      },
+      {
+        "id": "restore",
+        "title": "Restore a backup",
+        "paragraphs": [
+          "The default location is ~/.local/share/aegis-desktop/personal.aegis. A custom XDG_DATA_HOME changes the base folder. Keep that folder private.",
+          "Lock Aegis and choose Restore from backup. Check the selected file and use the passphrase from the time of the backup. Restore replaces the active data and keeps a previous vault as before-restore-*.aegis. It cannot merge two ledgers.",
+          "CSV and PDF exports are readable and incomplete. They cannot replace an encrypted backup."
+        ]
+      }
+    ]
+  },
+  {
+    "slug": "money-views",
+    "title": "Set up saved money views",
+    "description": "Choose a preset, change its filters, and check what a total includes.",
+    "audience": "guides",
+    "category": "everyday",
+    "kind": "How-to guide",
+    "outcome": "A reusable dashboard with a date range and amounts you can explain.",
+    "keywords": "money views dashboard widgets yaml json template budget overlap refund date filters presets currency",
+    "sections": [
+      {
+        "id": "preset",
+        "title": "Start with a separate view",
+        "paragraphs": [
+          "Open Money views on desktop or your dashboard on the web. Choose Presets. Leave Set applied preset as default off while experimenting. Use a new ID when making a copy. An occupied ID cannot be overwritten by creating another view.",
+          "Choose Edit YAML to check the layout and filters. Keep a copy before editing. Exported view settings contain a configuration, not the full transaction history. On the web, Build with AI is optional."
+        ]
+      },
+      {
+        "id": "filters",
+        "title": "Check the period and currency",
+        "paragraphs": [
+          "A seven-day window includes today and the previous six dates. Check widget filters as well as categories, tags, trips and dates. Changing a display currency does not convert stored amounts.",
+          "If you track accounts, check that a draft was confirmed. Opening balances and transfers do not count as income. A 150.25 expense with a 20.25 refund contributes 130.00 to net spending."
+        ]
+      },
+      {
+        "id": "limits",
+        "title": "Understand overlapping budgets",
+        "paragraphs": [
+          "One expense can affect more than one matching budget. If two 200 limits include the same 100 expense, each shows 100 of use. Combined spending is 100 and the combined remaining amount is 300.",
+          "Review the currency of unconfirmed limits before comparing them with tracked baht amounts. A forecast cannot replace the record of a completed payment."
+        ]
+      }
+    ]
+  },
+  {
     "slug": "concepts",
     "title": "Understand the money model",
     "description": "Know the difference between cash, a record, a plan, a budget, and money reserved for a purpose.",
@@ -459,7 +549,8 @@ export const additionalTopics:AdditionalTopic[] = [
         "id": "records",
         "title": "Core records and your deployment",
         "paragraphs": [
-          "Aegis stores records in the database used by its backend. If you self-host, you are responsible for that deployment's access, updates, backups, and recovery. Open source makes code inspectable; it is not a security certification."
+          "Aegis Desktop keeps its encrypted vault in your Linux data directory. Online services and web accounts do not share that file. Keep your backup and passphrase separately.",
+          "On the web, Aegis stores records in the database used by its backend. If you self-host, you are responsible for that deployment's access, updates, backups, and recovery. Open source makes code inspectable; it is not a security certification."
         ]
       },
       {
@@ -500,6 +591,7 @@ export const additionalTopics:AdditionalTopic[] = [
         "id": "export-or-backup",
         "title": "Choose the right artifact",
         "paragraphs": [
+          "On Ubuntu, use Back up or Ctrl+B in Aegis Desktop. Protect the encrypted .aegis file and retain the original passphrase. On the lock screen, Restore from backup replaces the current data and retains the prior vault.",
           "A transaction CSV is useful for inspection and portability. It is not a complete backup of accounts, users, plans, goals, connections, or other database state. Check the installation's supported export formats and their scope."
         ]
       },
@@ -541,7 +633,8 @@ export const additionalTopics:AdditionalTopic[] = [
         "id": "what-it-is",
         "title": "What is implemented",
         "paragraphs": [
-          "The repository ships aegis-mcp, a local stdio MCP server. It queries the configured backend database and exposes transaction, budget, plan, trip, dashboard, and AI tools. This documentation does not create a hosted remote MCP endpoint.",
+          "The web backend provides aegis-mcp v2, a local stdio server with 33 tools for transactions, budgets, plans, trips, reports, optional AI, preferences, views, goals, debts and workspace setup. It does not connect to a desktop vault.",
+          "Run aegis-mcp --check first. Verify the target user and database privately. Direct writes can change records immediately. Preview bulk_setup_workspace with dry_run set to true before applying the exact inputs.",
           "The local-trust model resolves one existing active user from AEGIS_USER_EMAIL. This is not web login, delegated OAuth, or multi-user remote authentication. Anyone able to launch it with database credentials is inside that local trust boundary."
         ]
       },
@@ -633,7 +726,7 @@ export const additionalTopics:AdditionalTopic[] = [
         "id": "access",
         "title": "If access fails",
         "paragraphs": [
-          "Use the sign-in page's error and help text. A401 response usually needs valid account/session credentials; a403 needs an authorization or origin check. Do not work around an access problem by exposing a private endpoint."
+          "Use the sign-in page's error and help text. A 401 response usually needs valid account/session credentials; a 403 needs an authorization or origin check. Do not work around an access problem by exposing a private endpoint."
         ]
       },
       {

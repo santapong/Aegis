@@ -108,16 +108,17 @@ const originalArticles: DocArticle[] = [
   {
     slug: "ai",
     audience: "guides",
-    title: "Understand optional AI insights",
+    title: "Use the web AI agent and review changes",
     description:
       "Know what AI can help with, what setup it needs, and where your data goes.",
     kind: "Explanation",
     outcome: "Know whether to enable AI and what happens when you use it.",
     keywords:
-      "ai advisor provider claude anthropic groq typhoon model key settings privacy charges",
+      "ai agent advisor provider openai gemini openrouter ollama custom claude anthropic groq typhoon model key settings privacy charges approve confirmation",
     sections: [
       { id: "without-ai", title: "Start without AI" },
       { id: "enable-ai", title: "Set up optional insights" },
+      { id: "approve", title: "Review a proposed change" },
       { id: "ai-data", title: "Understand data sharing" },
       { id: "ai-help", title: "If insights are unavailable" },
     ],

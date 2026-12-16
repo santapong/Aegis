@@ -15,11 +15,11 @@ export function PublicPageHeader() {
   if (isAuthenticated) return null;
 
   return (
-    <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 md:px-6 border-b border-border bg-background/80 backdrop-blur">
+    <div data-theme="horizon-changelog" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 border-b border-border bg-background/80 backdrop-blur">
       <Link href="/landing" className="font-mono text-sm font-semibold tracking-wide">
         <AegisBrand />
       </Link>
-      <div className="flex items-center gap-4 text-sm">
+      <nav aria-label="Public pages" className="flex flex-wrap items-center gap-4 whitespace-nowrap text-sm">
         <Link href="/docs" className="text-muted-foreground hover:text-foreground transition-colors">
           Docs
         </Link>
@@ -29,7 +29,7 @@ export function PublicPageHeader() {
         <Link href="/login" className="text-muted-foreground hover:text-foreground transition-colors">
           Sign in
         </Link>
-      </div>
+      </nav>
     </div>
   );
 }

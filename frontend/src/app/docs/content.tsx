@@ -204,7 +204,9 @@ const originalContent: Record<string, React.ReactNode> = {
     <>
       <Section id="before-you-start" title="Before you start">
         <p>
-          You need an account on a running Aegis installation.{" "}
+          Using the offline Ubuntu app? Follow the{" "}
+          <Link href="/docs/guides/linux-desktop">desktop guide</Link>.
+          For the web app, use an account on a running Aegis installation.{" "}
           <Link href="/login">Sign in</Link>, or{" "}
           <Link href="/register">create an account</Link> if you do not have
           one. If you are setting up Aegis itself, use the{" "}
@@ -594,8 +596,9 @@ const originalContent: Record<string, React.ReactNode> = {
       <Section id="without-ai" title="Start without AI">
         <p>
           You can record transactions, set budgets, create plans and track goals
-          without AI. The optional AI Advisor helps explain financial data
-          through a configured external provider.
+          without AI. The optional web agent can use a configured model to
+          explain your records. Desktop users can review local reports and{" "}
+          <Link href="/docs/guides/money-views">saved money views</Link>.
         </p>
       </Section>
       <Section id="enable-ai" title="Set up optional insights">
@@ -604,30 +607,46 @@ const originalContent: Record<string, React.ReactNode> = {
             Open <strong>Settings → Preferences</strong>.
           </li>
           <li>
-            Review the AI provider settings. Supported providers include Claude
-            (Anthropic), Typhoon and Groq.
+            Check the provider and destination. Aegis supports OpenAI, Anthropic,
+            Gemini, OpenRouter, Groq, Typhoon, Ollama and Custom. Availability
+            depends on the server configuration.
           </li>
           <li>
-            Select a supported model and configure the required provider API
-            key. An API key is a credential from that provider; your Aegis
-            password is not an API key.
+            Choose a model and supply credentials only if required. Use the
+            configured server URL or an approved keyless alternative for
+            Ollama or Custom. Never paste credentials into a chat.
           </li>
           <li>
-            Use AI Advisor to request an analysis and read it alongside your
-            records.
+            Ask the agent to explain a specific category and date range.
+            Compare its answer to the corresponding report.
           </li>
         </ol>
         <Result>
           If the provider is configured and available, an insight appears. An
-          unavailable or failed request should show an error; enabling AI is not
-          required to continue using your records.
+          unavailable provider does not stop you from using your ledger.
         </Result>
+      </Section>
+      <Section id="approve" title="Review a proposed change">
+        <p>
+          A view, budget, goal or plan remains a proposal until you choose{" "}
+          <strong>Approve &amp; Apply</strong>. Check the amount, currency,
+          dates, starting savings and any change to your default dashboard.
+          An unused approval expires after 30 minutes.
+        </p>
+        <p>
+          After an interrupted reply, check the saved record first. Retrying
+          the same approved action returns the existing result. A newly
+          generated proposal is a separate action.
+        </p>
       </Section>
       <Section id="ai-data" title="Understand data sharing">
         <p>
-          Relevant financial data is sent to the provider selected for the
-          request. Provider availability and charges depend on your
-          configuration. Review that provider&apos;s terms before enabling it.
+          Your question, recent conversation and data returned by tools
+          can reach the selected provider. A fallback for a model without
+          tools can include a 90-day summary and saved view information.
+          Keyless servers also receive financial context. Check the provider’s
+          privacy terms and charges before using it. One request can involve
+          several model calls.
         </p>
         <p>
           AI output can be incomplete or wrong. Check its explanation against

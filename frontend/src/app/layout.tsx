@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Plus_Jakarta_Sans, IBM_Plex_Sans_Thai, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import "./horizon.css";
+import "./public-brand.css";
 import { Providers } from "@/components/ui/providers";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { Backdrop } from "@/components/shell/backdrop";
