@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
@@ -21,23 +21,58 @@ const sizeStyles = {
 };
 
 export function Modal({ open, onClose, title, size = "md", children }: ModalProps) {
-  const handleEscape = useCallback(
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) {
+          e.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     },
     [onClose]
   );
 
   useEffect(() => {
-    if (open) {
-      document.addEventListener("keydown", handleEscape);
-      document.body.style.overflow = "hidden";
-    }
+    if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    document.addEventListener("keydown", handleKeyDown);
+    document.body.style.overflow = "hidden";
+
+    const raf = requestAnimationFrame(() => {
+      if (dialogRef.current && !dialogRef.current.contains(document.activeElement)) {
+        dialogRef.current.focus();
+      }
+    });
+
     return () => {
-      document.removeEventListener("keydown", handleEscape);
+      cancelAnimationFrame(raf);
+      document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
+      previousFocusRef.current?.focus?.();
     };
-  }, [open, handleEscape]);
+  }, [open, handleKeyDown]);
 
   if (typeof window === "undefined") return null;
 
@@ -46,6 +81,7 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <motion.div
+            aria-hidden="true"
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -53,8 +89,15 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
             onClick={onClose}
           />
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? titleId : undefined}
+            aria-label={!title ? "Dialog" : undefined}
+            tabIndex={-1}
             className={cn(
-              "relative w-full bg-card rounded-xl border border-border shadow-xl",
+              "relative w-full max-h-[90dvh] flex flex-col overflow-hidden bg-card rounded-2xl border border-border shadow-xl focus:outline-none",
+              "[&>form]:flex [&>form]:flex-col [&>form]:flex-1 [&>form]:min-h-0 [&>form]:overflow-hidden",
               sizeStyles[size]
             )}
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -63,11 +106,15 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           >
             {title && (
-              <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-                <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+              <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-border">
+                <h2 id={titleId} className="text-lg font-semibold tracking-tight text-foreground">
+                  {title}
+                </h2>
                 <button
+                  type="button"
+                  aria-label="Close"
                   onClick={onClose}
-                  className="p-1.5 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+                  className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
                 >
                   <X size={18} />
                 </button>
@@ -83,12 +130,12 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
 }
 
 export function ModalBody({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("px-6 py-4", className)}>{children}</div>;
+  return <div className={cn("px-6 py-4 overflow-y-auto flex-1 min-h-0", className)}>{children}</div>;
 }
 
 export function ModalFooter({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center justify-end gap-3 px-6 py-4 border-t border-border", className)}>
+    <div className={cn("flex shrink-0 items-center justify-end gap-3 px-6 py-4 border-t border-border bg-card", className)}>
       {children}
     </div>
   );
