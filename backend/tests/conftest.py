@@ -28,6 +28,7 @@ from app.models import (  # noqa: F401
     user_secret,
     investment,
     money_view,
+    agent_chat,
 )
 
 # Strict-prefix endpoints (/api/auth/*, /api/ai/*, /api/payments/*, …) carry a
