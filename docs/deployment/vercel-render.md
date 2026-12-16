@@ -1,5 +1,7 @@
 # Deploy: Vercel + Neon + Render (recommended)
 
+For a web frontend with a separate container backend. The [Ubuntu desktop app](../../desktop/README.md) runs independently of both services.
+
 The fastest, cheapest path to a production Aegis. **~$7 / month** at small scale.
 
 ![Deploy: Vercel + Neon + Render (recommended)](../diagrams/deployment-vercel-render-deploy-vercel-neon-render-recommended.svg)
@@ -18,7 +20,7 @@ This document also covers Neon alternatives (Supabase / Vercel Postgres / Railwa
 
 - A GitHub fork of `santapong/aegis` (or your own).
 - A custom domain (optional — Vercel gives you a `.vercel.app` subdomain).
-- An Anthropic API key if you want `/api/ai/*` to work. (Optional.)
+- Optional web AI needs a [configured model destination](../design/020-money-view-and-agent-safeguards.md#provider-configuration).
 - Stripe test keys if you want `/api/payments/*` to work. (Optional.)
 
 ## Step 1 — Provision Postgres (Neon)
@@ -68,7 +70,7 @@ For each, the only thing that matters is the resulting `postgres://…` URL.
 
    Optional add-ons:
 
-   - **AI** — `ANTHROPIC_API_KEY` (or `TYPHOON_API_KEY` / `GROQ_API_KEY` plus `AI_PROVIDER=typhoon|groq`)
+   - For optional AI, select `AI_PROVIDER` and configure the matching credentials or an approved local inference endpoint.
    - **Stripe** — `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` (set later in Step 4)
    - **Google sign-in** — `GOOGLE_OAUTH_CLIENT_ID` (same value goes on Vercel as `NEXT_PUBLIC_GOOGLE_CLIENT_ID` — see Step 3)
    - **Cache / rate-limit Redis** — for a single Render pod the default in-memory backend is fine. To go multi-pod later, add `CACHE_BACKEND=redis` + `CACHE_REDIS_URL=rediss://...` (Upstash free tier is enough)
@@ -81,7 +83,7 @@ For each, the only thing that matters is the resulting `postgres://…` URL.
 
    ```bash
    curl https://aegis-backend.onrender.com/api/health
-   # {"status":"ok","version":"1.0.0","db":"ok",
+   # {"status":"ok","version":"<server version>","db":"ok",
    #  "features":{"ai":"configured","ai_provider":"anthropic","stripe":"configured"},
    #  "stripe_mode":"live"}
    ```

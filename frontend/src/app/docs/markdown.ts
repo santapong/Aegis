@@ -33,12 +33,14 @@ function walk(node:ReactNode):string {
   return content;
 }
 export const markdownHref=(a:DocArticle)=>`${docHref(a)}.md`;
+const decemberGuides = new Set(["linux-desktop", "money-views", "first-steps", "ai", "privacy", "backups", "mcp", "troubleshooting"]);
 export function articleMarkdown(article:DocArticle):string {
+ const reviewed = decemberGuides.has(article.slug) ? "2026-12-16" : "2026-10-25";
  const category=docCategories.find(c=>c.id===articleCategory(article))!;
  let body=walk(articleContent[article.slug]);
  // A tool row's label is a separate span in HTML: make the reference explicit in Markdown too.
  if(article.slug==='mcp')body+='\n\n## Tool effects at a glance\n\n'+mcpTools.map(t=>`- **${t.name}** — ${t.effect==='write'?'changes records':t.effect==='provider'?'provider request; possible charges and persisted recommendations':'reads records'}: ${t.description}`).join('\n');
- return `# ${article.title}\n\n> ${article.description}\n\nCategory: ${category.label}\nAudience: ${article.audience==='guides'?'Everyday users':'Developers and self-hosters'}\nReviewed: 2026-10-25\nHTML: ${docHref(article)}\n\nOutcome: ${article.outcome}\n\n${body}`.replace(/\n{3,}/g,'\n\n').trim()+'\n';
+ return `# ${article.title}\n\n> ${article.description}\n\nCategory: ${category.label}\nAudience: ${article.audience==='guides'?'Everyday users':'Developers and self-hosters'}\nReviewed: ${reviewed}\nHTML: ${docHref(article)}\n\nOutcome: ${article.outcome}\n\n${body}`.replace(/\n{3,}/g,'\n\n').trim()+'\n';
 }
 export function docsIndex():string {
  return '# Aegis\n\n> A clearer today. A bigger tomorrow. Public guides for understanding records, planning money, and using supported integrations.\n\nThis index contains public documentation only. It grants no account access. Features depend on the installed version; fictional demo arithmetic is separate from the production forecast.\n\n'+docCategories.map(c=>`## ${c.label}\n\n${articles.filter(a=>articleCategory(a)===c.id).map(a=>`- [${a.title}](${markdownHref(a)}): ${a.description}`).join('\n')}`).join('\n\n')+'\n\n## Optional\n\n- [Combined public documentation](/llms-full.txt)\n- [Existing local MCP tool catalog](/mcp-catalog.json): Documentation of the stdio server; not a remote MCP endpoint.\n';

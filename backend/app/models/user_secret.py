@@ -22,7 +22,35 @@ from ..database import Base
 # migration — but centralised so the API can reject typos rather than silently
 # storing a secret nothing will ever read.
 SECRET_AI_PROVIDER_KEY = "ai_provider_key"
-KNOWN_SECRET_NAMES = frozenset({SECRET_AI_PROVIDER_KEY})
+SECRET_OPENAI_API_KEY = "openai_api_key"
+SECRET_ANTHROPIC_API_KEY = "anthropic_api_key"
+SECRET_GEMINI_API_KEY = "gemini_api_key"
+SECRET_OPENROUTER_API_KEY = "openrouter_api_key"
+SECRET_GROQ_API_KEY = "groq_api_key"
+SECRET_TYPHOON_API_KEY = "typhoon_api_key"
+SECRET_OLLAMA_API_KEY = "ollama_api_key"
+SECRET_CUSTOM_API_KEY = "custom_api_key"
+PROVIDER_SECRET_KEYS = {
+    "openai": SECRET_OPENAI_API_KEY,
+    "anthropic": SECRET_ANTHROPIC_API_KEY,
+    "gemini": SECRET_GEMINI_API_KEY,
+    "openrouter": SECRET_OPENROUTER_API_KEY,
+    "groq": SECRET_GROQ_API_KEY,
+    "typhoon": SECRET_TYPHOON_API_KEY,
+    "ollama": SECRET_OLLAMA_API_KEY,
+    "custom": SECRET_CUSTOM_API_KEY,
+}
+KNOWN_SECRET_NAMES = frozenset({
+    SECRET_AI_PROVIDER_KEY,
+    SECRET_OPENAI_API_KEY,
+    SECRET_ANTHROPIC_API_KEY,
+    SECRET_GEMINI_API_KEY,
+    SECRET_OPENROUTER_API_KEY,
+    SECRET_GROQ_API_KEY,
+    SECRET_TYPHOON_API_KEY,
+    SECRET_OLLAMA_API_KEY,
+    SECRET_CUSTOM_API_KEY,
+})
 
 
 class UserSecret(Base):

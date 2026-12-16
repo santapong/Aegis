@@ -12,25 +12,27 @@ from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models.user import User
-from ..models.trip import Trip
 from ..models.finance_ledger import (
-    LedgerAccount,
-    LedgerOpening,
-    LedgerDraft,
-    JournalEntry,
-    Posting,
-    FinancialTransactionProjection as Projection,
-    LedgerIdempotency,
     EconomicIdentity,
+    JournalEntry,
+    LedgerAccount,
     LedgerAudit,
+    LedgerDraft,
+    LedgerIdempotency,
     LedgerNotification,
+    LedgerOpening,
+    Posting,
     uid,
 )
+from ..models.finance_ledger import (
+    FinancialTransactionProjection as Projection,
+)
+from ..models.trip import Trip
+from ..models.user import User
 from ..schemas.finance_ledger import DraftPayload
 
 MAX_MINOR = 2**63 - 1
@@ -952,8 +954,8 @@ def confirm_draft(db, owner, identity, expected_version, idempotency_key):
         )
     payload = draft.payload
     from .finance_integration import (
-        validate_evidence_for_posting,
         attach_evidence_to_entry,
+        validate_evidence_for_posting,
     )
 
     validate_evidence_for_posting(db, owner, payload)
@@ -1032,6 +1034,39 @@ def confirm_draft(db, owner, identity, expected_version, idempotency_key):
     return _save(db, owner, namespace, idempotency_key, body, result)
 
 
+def _verified_effects(entry, projection, income, expense):
+    """Fail closed on a projection that disagrees with the original postings."""
+    if (
+        projection is None
+        or projection.owner_id != entry.owner_id
+        or income != projection.income_effect_minor
+        or expense != projection.expense_effect_minor
+    ):
+        raise MoneyError(
+            "PROJECTION_MISMATCH",
+            "Financial projection differs from immutable postings; rebuild under the repair runbook.",
+            503,
+        )
+    return {
+        "id": entry.id,
+        "currency": "THB",
+        "journal_entry_id": entry.id,
+        "operation_kind": entry.kind,
+        "amount_minor": str(projection.amount_minor),
+        "income_effect_minor": str(income),
+        "expense_effect_minor": str(expense),
+        "category": projection.category,
+        "trip_id": projection.trip_id,
+        "tags": projection.tags,
+        "occurred_on": entry.occurred_on.isoformat(),
+        "occurred_at": aware(entry.occurred_at).isoformat()
+        if entry.occurred_at
+        else None,
+        "date_precision": entry.precision,
+        "description": entry.description,
+    }
+
+
 def _projection_dict(db, entry, projection):
     # Verify every read against control-account postings; projections are derived.
     effects = (
@@ -1043,15 +1078,7 @@ def _projection_dict(db, entry, projection):
     )
     control = {k: int(n) for k, n in effects}
     income, expense = -control.get("income", 0), control.get("expense", 0)
-    if (
-        income != projection.income_effect_minor
-        or expense != projection.expense_effect_minor
-    ):
-        raise MoneyError(
-            "PROJECTION_MISMATCH",
-            "Financial projection differs from immutable postings; rebuild under the repair runbook.",
-            503,
-        )
+    verified = _verified_effects(entry, projection, income, expense)
     account_effects = [
         {
             "account_id": a.id,
@@ -1090,22 +1117,7 @@ def _projection_dict(db, entry, projection):
         .first()
     )
     return {
-        "id": entry.id,
-        "currency": "THB",
-        "journal_entry_id": entry.id,
-        "operation_kind": entry.kind,
-        "amount_minor": str(projection.amount_minor),
-        "income_effect_minor": str(income),
-        "expense_effect_minor": str(expense),
-        "category": projection.category,
-        "trip_id": projection.trip_id,
-        "tags": projection.tags,
-        "occurred_on": entry.occurred_on.isoformat(),
-        "occurred_at": aware(entry.occurred_at).isoformat()
-        if entry.occurred_at
-        else None,
-        "date_precision": entry.precision,
-        "description": entry.description,
+        **verified,
         "source_draft_id": entry.source_draft_id,
         "reversal_of": entry.reversal_of,
         "original_expense_entry_id": entry.original_expense_entry_id,
@@ -1120,22 +1132,34 @@ def _projection_dict(db, entry, projection):
     }
 
 
-def financial_transactions(db, owner, start=None, end=None):
+def financial_transactions(db, owner, start=None, end=None, *, effects_only=False):
     query = (
         db.query(JournalEntry, Projection)
-        .join(Projection, Projection.journal_entry_id == JournalEntry.id)
+        .outerjoin(Projection, Projection.journal_entry_id == JournalEntry.id)
         .filter(JournalEntry.owner_id == owner)
     )
     if start:
         query = query.filter(JournalEntry.occurred_on >= start)
     if end:
         query = query.filter(JournalEntry.occurred_on <= end)
-    return [
-        _projection_dict(db, entry, projection)
-        for entry, projection in query.order_by(
-            JournalEntry.occurred_on, JournalEntry.created_at, JournalEntry.id
-        ).all()
-    ]
+    query = query.order_by(JournalEntry.occurred_on, JournalEntry.created_at, JournalEntry.id)
+    if effects_only:
+        # Group by both primary keys so each entry is verified in one read.
+        # Charts never need evidence, draft payloads or account names.
+        rows = (
+            query.add_columns(
+                func.sum(case((LedgerAccount.kind == "income", Posting.amount_minor), else_=0)),
+                func.sum(case((LedgerAccount.kind == "expense", Posting.amount_minor), else_=0)),
+            )
+            .outerjoin(Posting, (Posting.journal_id == JournalEntry.id) & (Posting.owner_id == owner))
+            .outerjoin(LedgerAccount, (LedgerAccount.id == Posting.account_id) & (LedgerAccount.owner_id == owner))
+            .group_by(JournalEntry.id, Projection.id)
+        )
+        return [
+            _verified_effects(entry, projection, -int(income), int(expense))
+            for entry, projection, income, expense in rows
+        ]
+    return [_projection_dict(db, entry, projection) for entry, projection in query]
 
 
 def correct_entry(db, owner, identity, body, key):
@@ -1225,8 +1249,8 @@ def correct_entry(db, owner, identity, body, key):
                     "A refund replacement must retain its original expense lineage.",
                 )
         from .finance_integration import (
-            validate_evidence_for_posting,
             attach_evidence_to_entry,
+            validate_evidence_for_posting,
         )
 
         validate_evidence_for_posting(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { format } from "date-fns";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -38,7 +39,7 @@ export default function TripDetailPage() {
   const [txnForm, setTxnForm] = useState({
     amount: "",
     category: "",
-    date: new Date().toISOString().split("T")[0],
+    date: format(new Date(), "yyyy-MM-dd"),
     description: "",
   });
   const [txnErrors, setTxnErrors] = useState<Record<string, string>>({});
@@ -77,7 +78,7 @@ export default function TripDetailPage() {
       setTxnForm({
         amount: "",
         category: "",
-        date: new Date().toISOString().split("T")[0],
+        date: format(new Date(), "yyyy-MM-dd"),
         description: "",
       });
       toast.success("Expense logged");

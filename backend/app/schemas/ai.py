@@ -1,7 +1,10 @@
 from datetime import datetime
-from pydantic import BaseModel
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 from ..models.ai_recommendation import ActionType
+from .money_view import MoneyViewConfig
 
 
 class AIAnalyzeRequest(BaseModel):
@@ -9,6 +12,16 @@ class AIAnalyzeRequest(BaseModel):
     include_plans: bool = True
     include_transactions: bool = True
     date_range_days: int = 90
+    provider: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+
+
+class AIForecastRequest(BaseModel):
+    months_ahead: int = Field(default=3, ge=1, le=24)
+    provider: str | None = None
+    model: str | None = None
+    base_url: str | None = None
 
 
 class AIRecommendationResponse(BaseModel):
@@ -30,6 +43,8 @@ class AIForecastResponse(BaseModel):
     projected_expenses: float
     months_ahead: int
     insights: list[str]
+    provider: str | None = None
+    model: str | None = None
 
 
 class CategorySpending(BaseModel):
@@ -57,7 +72,7 @@ class InsightItem(BaseModel):
 
 
 class AIModelsResponse(BaseModel):
-    """What the settings page needs to render the model picker."""
+    """What the settings page and inline pickers need to render model selection."""
 
     provider: str
     # The model actually in effect right now: the stored override if the user
@@ -75,6 +90,9 @@ class AIModelsResponse(BaseModel):
     stale: bool
     # Populated only when stale, for the UI to surface the reason.
     error: str | None = None
+    base_url: str | None = None
+    configured: bool = True
+    supported_providers: list[str] = Field(default_factory=list)
 
 
 class AIUsageModelRow(BaseModel):
@@ -107,3 +125,71 @@ class AIUsageResponse(BaseModel):
     # Date stamp for any figure sourced from the static table.
     prices_as_of: str
     by_model: list[AIUsageModelRow] = []
+
+
+class GenerateViewRequest(BaseModel):
+    prompt: str = Field(..., min_length=3, max_length=2000)
+    current_config: dict[str, Any] | None = None
+    current_title: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+
+
+class GenerateViewResponse(BaseModel):
+    title: str
+    description: str | None = None
+    config: MoneyViewConfig
+    yaml: str
+    provider: str | None = None
+    model: str | None = None
+
+
+class AgentChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=8000)
+
+
+class AgentChatRequest(BaseModel):
+    messages: list[AgentChatMessage] = Field(..., min_length=1, max_length=30)
+    provider: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+    active_view_slug: str | None = None
+
+
+class AgentToolTrace(BaseModel):
+    tool: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    summary: str
+
+
+class AgentProposedAction(BaseModel):
+    id: str
+    action_type: Literal["create_view", "create_budget", "create_goal", "create_plan"]
+    title: str
+    summary: str
+    payload: dict[str, Any]
+
+
+class AgentChatResponse(BaseModel):
+    reply: str
+    provider: str
+    model: str
+    tool_traces: list[AgentToolTrace] = Field(default_factory=list)
+    proposed_actions: list[AgentProposedAction] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class AgentApplyActionRequest(BaseModel):
+    action_type: Literal["create_view", "create_budget", "create_goal", "create_plan"]
+    payload: dict[str, Any]
+
+
+class AgentApplyActionResponse(BaseModel):
+    status: Literal["applied"] = "applied"
+    action_type: str
+    resource_id: str
+    title: str
+    slug: str | None = None
+    link: str

@@ -1,7 +1,10 @@
 "use client";
 
+import { desktop } from "@/lib/desktop";
+
 import { useState, useMemo } from "react";
 import dynamic from "next/dynamic";
+import { format, subMonths } from "date-fns";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { transactionsAPI, dashboardAPI, reportsAPI } from "@/lib/api";
@@ -40,9 +43,11 @@ export default function ReportsPage() {
   const [exportingPdf, setExportingPdf] = useState(false);
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState<{ start: string; end: string }>({
-    start: new Date(new Date().setMonth(new Date().getMonth() - 6)).toISOString().split("T")[0],
-    end: new Date().toISOString().split("T")[0],
+    start: format(subMonths(new Date(), 6), "yyyy-MM-dd"),
+    end: format(new Date(), "yyyy-MM-dd"),
   });
+
+  const invalidDates = !dateRange.start || !dateRange.end || dateRange.start > dateRange.end;
 
   interface TransactionSummary {
     total_income: number;
@@ -53,6 +58,7 @@ export default function ReportsPage() {
 
   const { data: summary, isLoading: summaryLoading } = useQuery<TransactionSummary>({
     queryKey: ["transaction-summary", dateRange],
+    enabled: !invalidDates,
     queryFn: () => transactionsAPI.summary(dateRange.start, dateRange.end) as Promise<TransactionSummary>,
   });
 
@@ -107,7 +113,7 @@ export default function ReportsPage() {
     try {
       await reportsAPI.exportCSV(dateRange.start, dateRange.end);
     } catch {
-      toast.error("CSV export failed. Check server logs.");
+      toast.error(desktop ? "CSV export failed. Try a shorter date range." : "CSV export failed. Check server logs.");
     } finally {
       setExportingCsv(false);
     }
@@ -118,7 +124,7 @@ export default function ReportsPage() {
     try {
       await reportsAPI.exportPDF(dateRange.start, dateRange.end);
     } catch {
-      toast.error("PDF export failed. Check server logs.");
+      toast.error(desktop ? "PDF export failed. Check the dates and try a shorter period." : "PDF export failed. Check server logs.");
     } finally {
       setExportingPdf(false);
     }
@@ -135,18 +141,20 @@ export default function ReportsPage() {
         <PageHeader
           code="RPT"
           title="Reports & Analytics"
-          subtitle="Detailed financial summaries and charts"
+          subtitle={desktop ? "Summary and spending use the selected dates. CSV and PDF exports are unencrypted." : "Detailed financial summaries and charts"}
           action={
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2 text-sm">
                 <Input
                   type="date"
+                  aria-label="Report start"
                   value={dateRange.start}
                   onChange={(e) => setDateRange((r) => ({ ...r, start: e.target.value }))}
                 />
                 <span className="text-muted-foreground">to</span>
                 <Input
                   type="date"
+                  aria-label="Report end"
                   value={dateRange.end}
                   onChange={(e) => setDateRange((r) => ({ ...r, end: e.target.value }))}
                 />
@@ -155,6 +163,7 @@ export default function ReportsPage() {
                 variant="outline"
                 size="sm"
                 icon={<Download size={14} />}
+                disabled={invalidDates}
                 onClick={handleExportCsv}
                 loading={exportingCsv}
               >
@@ -164,6 +173,7 @@ export default function ReportsPage() {
                 variant="secondary"
                 size="sm"
                 icon={<FileText size={14} />}
+                disabled={invalidDates}
                 onClick={handleExportPdf}
                 loading={exportingPdf}
               >
@@ -173,6 +183,10 @@ export default function ReportsPage() {
           }
         />
       </motion.div>
+
+      {invalidDates && (
+        <p role="alert" className="text-destructive">Choose valid dates with the start on or before the end.</p>
+      )}
 
       {/* Summary cards */}
       <motion.div variants={staggerItem}>
@@ -275,7 +289,7 @@ export default function ReportsPage() {
                 <tr className="border-b border-border bg-muted">
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase">Category</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase">Amount</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase">% of Total</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase">{desktop ? "% of Expenses" : "% of Total"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -284,7 +298,7 @@ export default function ReportsPage() {
                       <td className="px-4 py-3 text-sm capitalize">{category}</td>
                       <td className="px-4 py-3 text-sm text-right font-medium">{formatCurrency(amount)}</td>
                       <td className="px-4 py-3 text-sm text-right text-muted-foreground">
-                        {((amount / (summary.total_income + summary.total_expenses)) * 100).toFixed(1)}%
+                        {((amount / ((desktop ? summary.total_expenses : summary.total_income + summary.total_expenses) || 1)) * 100).toFixed(1)}%
                       </td>
                     </tr>
                   ))}

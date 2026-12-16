@@ -1,5 +1,11 @@
 # Deploy: GCP
 
+This is a **web deployment**. The [Ubuntu desktop app](../../desktop/README.md)
+requires no Cloud Run service. For this procedure, select a reviewed web
+commit and keep the same image tag throughout. A desktop release tag does
+not publish to Artifact Registry. The Anthropic example requires the matching
+[AI provider selection](../design/020-money-view-and-agent-safeguards.md#provider-configuration).
+
 Run Aegis on Google Cloud. **Cloud Run** for the backend (scale-to-zero, generous free tier), **Cloud SQL Postgres** for the database, and the frontend on either Vercel (recommended) or Cloud Run / Firebase Hosting.
 
 ![Deploy: GCP](../diagrams/deployment-gcp-deploy-gcp.svg)
@@ -35,7 +41,8 @@ gcloud auth configure-docker $GCP_REGION-docker.pkg.dev
 Push images:
 
 ```bash
-make push-gar REGION=$GCP_REGION PROJECT=$GCP_PROJECT REPO=aegis TAG=v1.0.0
+export AEGIS_WEB_TAG="$(git rev-parse --short=12 HEAD)"
+make push-gar REGION="$GCP_REGION" PROJECT="$GCP_PROJECT" REPO=aegis TAG="$AEGIS_WEB_TAG"
 ```
 
 Or wire `.github/workflows/build-and-push.yml` by setting these in **Repo Settings → Secrets and variables**:
@@ -83,7 +90,7 @@ Note: the `?host=/cloudsql/PROJECT:REGION:aegis-db` syntax tells the backend to 
 
 ```bash
 gcloud run deploy aegis-backend \
-  --image=$GCP_REGION-docker.pkg.dev/$GCP_PROJECT/aegis/aegis-backend:v1.0.0 \
+  --image=$GCP_REGION-docker.pkg.dev/$GCP_PROJECT/aegis/aegis-backend:$AEGIS_WEB_TAG \
   --region=$GCP_REGION \
   --platform=managed \
   --port=8000 \
@@ -156,7 +163,7 @@ The frontend `Dockerfile` runs `node server.js` on port 3000. Deploy exactly lik
 
 ```bash
 gcloud run deploy aegis-frontend \
-  --image=$GCP_REGION-docker.pkg.dev/$GCP_PROJECT/aegis/aegis-frontend:v1.0.0 \
+  --image=$GCP_REGION-docker.pkg.dev/$GCP_PROJECT/aegis/aegis-frontend:$AEGIS_WEB_TAG \
   --region=$GCP_REGION \
   --port=3000 \
   --cpu=1 --memory=512Mi \

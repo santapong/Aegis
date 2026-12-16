@@ -33,6 +33,8 @@ dependencies = [
     "cryptography>=42.0",
     "python-multipart>=0.0.20",
     "google-auth>=2.30.0",
+    "mcp>=1.0,<2",
+    "pyyaml>=6.0",
     "redis>=5.0.0",
     # arq drives the background-worker queue (PDF rendering, AI batch
     # summaries). Optional at runtime: if CACHE_REDIS_URL isn't set the

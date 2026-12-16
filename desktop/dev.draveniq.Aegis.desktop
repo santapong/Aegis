@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Aegis
+GenericName=Personal finance
+Comment=Manage a private ledger, budgets and savings offline
+Exec=aegis-desktop
+Icon=dev.draveniq.Aegis
+Terminal=false
+Categories=Office;Finance;
+Keywords=Money;Budget;Personal finance;Ledger;Expenses;
+StartupNotify=true
+StartupWMClass=dev.draveniq.Aegis

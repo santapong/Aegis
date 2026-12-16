@@ -1,17 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Syne } from "next/font/google";
+import { syne } from "@/fonts/syne-latin";
 import { SITE_URL, SITE_NAME } from "@/lib/site";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { DocsBar } from "./docs-controls";
 import s from "./docs.module.css";
 
-const syne = Syne({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  display: "swap",
-  variable: "--font-syne",
-});
 export const metadata: Metadata = {
   title: { absolute: `Documentation — ${SITE_NAME}` },
   description:

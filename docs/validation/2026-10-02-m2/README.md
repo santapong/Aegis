@@ -1,5 +1,8 @@
 # M2 everyday cash review — local verification
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 October 2, 2026 · Asia/Bangkok. **M2.1–M2.4 implemented and checked in the local owner pilot.** This is execution evidence, not owner/customer acceptance or production availability. See the [release guide](../../releases/2026-10-02-m2-everyday-cash-review.md), [M2 contract](../../design/013-m2-everyday-cash-review.md) and [implementation plan](../../plans/2026-10-02-cashflow-implementation.md).
 
 ## Source and scope
@@ -14,15 +17,15 @@ Environment: Python 3.11.11, SQLAlchemy 2.0.49, pytest 9.0.3, PostgreSQL 16, Nod
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Complete backend regression, including legacy MCP/LINE | 176 passed, 2 PostgreSQL-only tests skipped | [backend-regression-complete.log](backend-regression-complete.log) |
-| M0–M2 cash API on actual PostgreSQL | 40 passed, including concurrent matching/import confirmation | [cash-postgres-complete.log](cash-postgres-complete.log) |
-| M0–M2 cash API on SQLite | 38 passed, 2 PostgreSQL-only tests skipped | [cash-sqlite-complete.log](cash-sqlite-complete.log) |
-| Production frontend build, types and lint | Exit 0; 41/41 pages generated | [frontend-build-complete.log](frontend-build-complete.log) |
-| Cash Python, new migration, tests and rehearsal/restore scripts | Ruff passed | [ruff.log](ruff.log) |
-| Actual API module with controlled session/network substitutes | Old 401 preserves newer sign-in; old success rejected; current response accepted; readable validation | [client-session.log](client-session.log) |
-| M1→M2 migration and rollback guards, SQLite | Passed | [migration-sqlite.log](migration-sqlite.log) |
-| M1→M2 migration and rollback guards, PostgreSQL | Passed | [migration-postgres-r2.log](migration-postgres-r2.log) |
-| Restored PostgreSQL backup | Every table row and all four base forecasts equal | [backup-equality.log](backup-equality.log) |
+| Complete backend regression, including legacy MCP/LINE | 176 passed, 2 PostgreSQL-only tests skipped | backend-regression-complete.log |
+| M0–M2 cash API on actual PostgreSQL | 40 passed, including concurrent matching/import confirmation | cash-postgres-complete.log |
+| M0–M2 cash API on SQLite | 38 passed, 2 PostgreSQL-only tests skipped | cash-sqlite-complete.log |
+| Production frontend build, types and lint | Exit 0; 41/41 pages generated | frontend-build-complete.log |
+| Cash Python, new migration, tests and rehearsal/restore scripts | Ruff passed | ruff.log |
+| Actual API module with controlled session/network substitutes | Old 401 preserves newer sign-in; old success rejected; current response accepted; readable validation | client-session.log |
+| M1→M2 migration and rollback guards, SQLite | Passed | migration-sqlite.log |
+| M1→M2 migration and rollback guards, PostgreSQL | Passed | migration-postgres-r2.log |
+| Restored PostgreSQL backup | Every table row and all four base forecasts equal | backup-equality.log |
 | Fresh browser warning/error entries after final reload | None in observed interval | [console-final.json](browser/console-final.json) |
 | Whitespace, source hashes and local services | Passed at handoff | [handoff-checks.json](handoff-checks.json) |
 

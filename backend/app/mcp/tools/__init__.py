@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable
 
 from mcp import types
 
-from . import budgets, plans, reports, transactions, trips, ai
+from . import ai, budgets, goals_debts, plans, reports, setup, transactions, trips, views
 
 
 ToolHandler = Callable[[dict[str, Any]], Awaitable[str]]
@@ -24,6 +24,9 @@ def all_tools() -> list[types.Tool]:
         *trips.TOOLS,
         *reports.TOOLS,
         *ai.TOOLS,
+        *views.TOOLS,
+        *goals_debts.TOOLS,
+        *setup.TOOLS,
     ]
 
 
@@ -35,4 +38,7 @@ def all_handlers() -> dict[str, ToolHandler]:
         **trips.HANDLERS,
         **reports.HANDLERS,
         **ai.HANDLERS,
+        **views.HANDLERS,
+        **goals_debts.HANDLERS,
+        **setup.HANDLERS,
     }

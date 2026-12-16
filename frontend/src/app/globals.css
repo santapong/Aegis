@@ -39,9 +39,10 @@
   --color-chart-5: var(--chart-5);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --font-sans: var(--font-sans);
+  --font-ui: var(--font-sans), var(--font-thai), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-ui);
   --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
+  --font-serif: Georgia, "Times New Roman", serif;
 }
 
 
@@ -85,6 +86,7 @@
   --aegis-warn: var(--warn);
   --aegis-bad: var(--bad);
   --aegis-grid: var(--grid);
+  --h-selected: var(--accent-soft);
 }
 
 /* ===== Shared base (overridden by .theme-* blocks) ============================ */
@@ -93,8 +95,9 @@
   --pad-y: 24px;
   --sidebar-width: 260px;
   --sidebar-collapsed: 68px;
-  --statusbar-h: 28px;
+  --statusbar-h: 32px;
   --star-opacity: 1;
+  --font-serif: Georgia, "Times New Roman", serif;
 }
 
 /* ===== Theme: Meridian (default — editorial amber/teal, matches /landing) ==== */
@@ -463,9 +466,10 @@ html, body {
 }
 
 body {
+  --font-ui: var(--font-sans), var(--font-thai), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1, "cv11" 1;
   font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;

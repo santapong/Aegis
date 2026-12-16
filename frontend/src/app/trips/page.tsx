@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { addDays, format } from "date-fns";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { tripsAPI } from "@/lib/api";
@@ -20,8 +21,8 @@ import type { Trip, TripStatus } from "@/types";
 const defaultForm = {
   title: "",
   destination: "",
-  start_date: new Date().toISOString().split("T")[0],
-  end_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+  start_date: format(new Date(), "yyyy-MM-dd"),
+  end_date: format(addDays(new Date(), 7), "yyyy-MM-dd"),
   total_budget: "",
   notes: "",
 };

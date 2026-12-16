@@ -1,5 +1,8 @@
 # Aegis Robot Framework and integration validation
 
+> Historical evidence. Log names below refer to files from the original run.
+> The raw logs are outside the repository. The recorded results are unchanged.
+
 25 October2026, Asia/Bangkok. **Testing found an unresolved browser integration
 failure. Direct API checks pass; this is not a release approval.**
 
@@ -12,9 +15,9 @@ channel settings, live messages, existing Pi services or Git remotes were change
 | Check | Result | Evidence |
 | --- | --- | --- |
 | Robot Framework7.5, real HTTP and PostgreSQL | PASS:20passed,0failed | [Native report](out/robot-rerun/report.html), [log](out/robot-rerun/log.html), [XML](out/robot-rerun/output.xml) |
-| Full backend regression, SQLite | PASS:266passed;20SKIP | [Log](out/backend-sqlite.log), [exit](out/backend-sqlite-exit.json) |
-| Selected database/ledger regressions | PASS:64passed, including genuine PostgreSQL lock tests | [Log](out/backend-postgres-rerun.log), [exit](out/backend-postgres-rerun-exit.json) |
-| Integrated Horizon production build/types | PASS:97static pages | [Build](out/candidate-build-network.log), [exit](out/candidate-build-network-exit.json) |
+| Full backend regression, SQLite | PASS:266passed;20SKIP | Log (`out/backend-sqlite.log`), [exit](out/backend-sqlite-exit.json) |
+| Selected database/ledger regressions | PASS:64passed, including genuine PostgreSQL lock tests | Log (`out/backend-postgres-rerun.log`), [exit](out/backend-postgres-rerun-exit.json) |
+| Integrated Horizon production build/types | PASS:97static pages | Build (`out/candidate-build-network.log`), [exit](out/candidate-build-network-exit.json) |
 | Browser login, tracked opening and QR→signed synthetic callback→linked state | PASS, actual frontend/API/PostgreSQL | Observed in the visible in-app browser; no response interception |
 | Budget collection through the frontend | **FAIL** | [HTTP headers](proxy-observation.json), [browser capture](browser-budget-failure.png) |
 | Corrected budget UI, stale-review UI and full candidate mobile run | NOT RUN | Requires routing repair and another bounded run |
@@ -93,14 +96,14 @@ or financial-report audit.
   The test-only clock was changed to live UTC plus an offset, the disposable
   database was recreated, and the same20cases passed. Queue cases use nominal
   UTC; advancing cases cover identity/capabilities, not delayed-queue semantics.
-- [First PostgreSQL run](out/backend-postgres.log):63PASS/1FAIL. The observer kept
+- First PostgreSQL run (`out/backend-postgres.log`):63PASS/1FAIL. The observer kept
   its statistics snapshot while waiting for a newly opened backend, failed to
   release the lock, and the API hit its1s lock timeout. An AUTOCOMMIT observer
   reads fresh statistics. All64cases then passed without relaxing that timeout
   or changing the assertions.
-- The [offline build](out/candidate-build.log) failed fetching Google Fonts.
+- The offline build (`out/candidate-build.log`) failed fetching Google Fonts.
   Public build-dependency access was enabled for the one rebuild; it passed.
-- The [first database initialization](out/pg-initialization-failed.log) failed
+- The first database initialization (`out/pg-initialization-failed.log`) failed
   `chown`/`chmod` after all capabilities were dropped. Only the new disposable
   database container received the initialization capabilities it needed; the
   existing PostgreSQL instance was untouched.
@@ -137,7 +140,7 @@ should use a dedicated test hostname/context to avoid sharing localhost sessions
 Native Robot reports were checked for common JWT/link-capability patterns.
 
 Post-run n8n health/readiness remained200 and both existing LINE pilot workflows
-remained inactive. See [Pi health](pi-health-after.log),
+remained inactive. See Pi health (`pi-health-after.log`),
 [workflow states](line-workflows-after.json), [guard](guard.json) and
 [machine outcome](outcome.json). Dependency/CVE scanning, remote CI and live
 provider qualification were NOT RUN. No coverage percentage, security assurance

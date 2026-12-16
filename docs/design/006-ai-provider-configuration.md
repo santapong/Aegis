@@ -1,5 +1,10 @@
 # Design: AI provider configuration — in-app model picker, usage metering, and operator key storage
 
+> This design records an earlier web provider setup. For the current eight
+> adapters, approved destinations and confirmation rules, see
+> [provider safeguards](020-money-view-and-agent-safeguards.md) and
+> [the AI guide](../tutorials/03-using-the-ai-assistant.md). Desktop is offline.
+
 **Status**: all four steps implemented on `claude/ai-provider-configuration`.
 Two decisions were corrected by building them — see *Corrections from
 implementation*. Local setup and live-provider verification are recorded under

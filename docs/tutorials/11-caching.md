@@ -2,6 +2,10 @@
 
 Aegis ships with a small, pluggable cache layer that sits between hot-path read endpoints and the database. This page explains what's already wrapped, when to add more, and the gotchas of running it across multiple pods.
 
+This guide covers the **web backend**. Aegis Desktop uses a single local
+vault and disables the shared server cache. Do not configure Redis for a
+desktop installation.
+
 ## Read + invalidate flow
 
 ![Read + invalidate flow](../diagrams/tutorials-11-caching-read-invalidate-flow.svg)
@@ -10,17 +14,20 @@ Aegis ships with a small, pluggable cache layer that sits between hot-path read 
 
 ## TL;DR
 
-- **What's cached today**: `/api/dashboard/summary` and `/api/dashboard/charts`, per user, 60 s TTL.
+- Dashboard and AI read endpoints cache results by owner and request scope. The configured default TTL is 60 seconds. Model catalogs have a separate one-hour cache.
 - **What invalidates the cache**: every transaction create / update / delete drops the user's `dashboard:*` cache keys before responding.
 - **Default backend**: in-memory TTL dict — fine for dev and single-pod prod.
 - **Production backend**: Redis. Set `CACHE_BACKEND=redis` + `CACHE_REDIS_URL=rediss://...`.
 - **Emergency switch**: `CACHE_BACKEND=disabled` no-ops every cache call without rebuilding.
 
-## Why we bother
+## Saved views and cached reads
 
-The dashboard fires four read endpoints on every page load. Each does a full scan of the user's transactions. On a fresh user it's free; on a user with 5 000 rows it's ~50 ms per query. Caching the JSON response for 60 s drops the second-and-subsequent renders to ~3 ms — important because the dashboard is the most-loaded page in the app and React Query refetches on window focus.
-
-The other side of the trade is correctness: a cached read after a write would show stale data. The current pattern *invalidates on every write* (see `_DASHBOARD_CACHE_SCOPES` in `backend/app/routers/transactions.py`), so a fresh transaction shows up in the dashboard immediately.
+The current dashboard renders a saved view. Within a single view request
+the activity reader can reuse an already verified date range for a narrower
+widget. Its cache belongs to one owner and ends with the request. The client
+refetches a rendered view on mount so changes from another screen appear
+when you return. The table below gives examples from the separate dashboard
+API. For the actual read paths see [money views](../architecture.md#money-views-and-reporting).
 
 ## The three backends
 

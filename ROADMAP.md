@@ -1,11 +1,18 @@
-# Aegis — Roadmap
+# Aegis roadmap
 
-This roadmap reflects the project state as of **v1.4.9** (2026-08-13). See
-[CHANGELOG.md](CHANGELOG.md) for the full release history.
+**16 December 2026.** The Ubuntu desktop and the web service have separate
+release lines. See [release history](CHANGELOG.md) and [desktop verification](docs/releases/desktop-v0.1.0-6/README.md).
 
-Current status: **generally available**.
+## Current work
 
----
+| Area | Delivered | Next evidence |
+| --- | --- | --- |
+| Ubuntu Desktop 0.1.0-6 | An offline single-owner vault, packaged screens, CSV/PDF exports, recovery and a tested update from 0.1.0-4 | Confirm a clean installation on another Ubuntu account and owner acceptance with a separately retained backup. |
+| Shared financial views | Posted effects, refund handling, date windows and overlap-safe combined budget totals | Keep view, report and agent totals aligned under new filters and currencies. |
+| Web development | Configurable views, eight provider configurations, owner-bound approvals and MCP v2 | Test live providers only with permission. Review schema changes and backups before any production release. |
+
+These checks and open questions do not schedule deployment. Desktop does not
+synchronize a hosted ledger.
 
 ## Cash-planning extension — October 2, 2026
 
@@ -28,7 +35,8 @@ M0–M3 is implemented and locally verified for a single-owner personal/business
 | v1.2.0 | Perf audits + deploy story + market data + budget templates | ✅ Shipped |
 | v1.3.0 | UX restraint pass + customizable dashboard widgets | ✅ Shipped |
 | v1.4.0–v1.4.9 | Runtime AI configuration + public-site and visual-system refinements | ✅ Shipped |
-| v1.5.0 | WebGL2 comet hero Phase 6: stabilization and release validation | 🚧 Unreleased |
+| v1.5.0 | Union identity and guarded web delivery | Released 25 October 2026 |
+| desktop-v0.1.0-6 | Offline Ubuntu 24.04 amd64 app | Desktop release, 16 December 2026 |
 
 ---
 
@@ -45,10 +53,9 @@ Captured here for continuity; not scoped.
 <sub>Diagram source: [roadmap-post-v1-0-direction.mmd](docs/diagrams/src/roadmap-post-v1-0-direction.mmd)</sub>
 
 ### Smart AI & real-time
-- ~~Runtime provider/model configuration + usage metering + cost visibility.~~
-  ✅ Shipped (unreleased): see [`docs/design/006`](docs/design/006-ai-provider-configuration.md).
-- WebSocket streaming for the AI advisor (replace current request/response).
-- Natural-language transaction queries ("how much did I spend on food last month?").
+- Implemented on the web development branch. Provider and model selection, measured token usage and cost estimates are covered by the [AI guide](docs/tutorials/03-using-the-ai-assistant.md).
+- WebSocket streaming for the AI agent (replace current request/response).
+- The web agent can query spending by category and date. An open check is how consistently different models interpret the same question.
 - AI auto-categorization of imported CSV rows.
 - Tax optimization suggestions based on transaction categories.
 - Live dashboard updates when transactions are added from another session.
@@ -106,20 +113,20 @@ Captured here for continuity; not scoped.
 
 ---
 
-## Architecture snapshot (current)
+## Web architecture snapshot
 
 ![Architecture snapshot (current)](docs/diagrams/roadmap-architecture-snapshot-current.svg)
 
 <sub>Hand-authored SVG: [roadmap-architecture-snapshot-current.svg](docs/diagrams/roadmap-architecture-snapshot-current.svg) · conventions in [THEME.md](docs/diagrams/THEME.md)</sub>
 
-## Tech stack
+## Web stack
 
 | Layer      | Technology                                                      |
 |------------|-----------------------------------------------------------------|
 | Backend    | Python 3.11+, FastAPI, SQLAlchemy 2.0, Pydantic v2, Alembic      |
 | Database   | SQLite / PostgreSQL 16 / MySQL                                   |
 | Auth       | JWT (HS256) + bcrypt                                             |
-| AI         | Claude API (`tool_use` structured output)                        |
+| AI | Optional provider adapters, agent tools and owner confirmations |
 | Payments   | Stripe test mode                                                 |
 | Reports    | WeasyPrint (PDF) + matplotlib + Jinja2                           |
 | Frontend   | Next.js 15, React 19, TypeScript, Bun                            |

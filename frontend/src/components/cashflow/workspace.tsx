@@ -1,4 +1,6 @@
 "use client";
+
+import { desktop } from "@/lib/desktop";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -645,7 +647,7 @@ function OwnerCashWorkspace() {
           <button className={styles.primary} onClick={() => open("workspace")}>
             Create your first workspace
           </button>
-          <Link href="/demo">Explore the fictional example</Link>
+          {!desktop && <Link href="/demo">Explore the fictional example</Link>}
         </section>
       )}
       {wid && (
@@ -1392,7 +1394,7 @@ function OwnerCashWorkspace() {
           <p className={styles.caption}>
             Cash accounts are an entered record of money, not a bank connection.
             Completing a task does not record a payment.{" "}
-            <Link href="/docs">Read the Aegis guides</Link>
+            <Link href={desktop ? "/settings" : "/docs"}>{desktop ? "Desktop help and backups" : "Read the Aegis guides"}</Link>
           </p>
         </>
       )}

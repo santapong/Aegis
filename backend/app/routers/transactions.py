@@ -113,6 +113,7 @@ def list_transactions(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    recurring_only: bool = False,
 ):
     guard_legacy_transaction_dto(db, current_user.id)
     # selectinload pre-fetches the many-to-many `tags` collection in one
@@ -131,6 +132,8 @@ def list_transactions(
         query = query.filter(Transaction.date >= start_date)
     if end_date:
         query = query.filter(Transaction.date <= end_date)
+    if recurring_only:
+        query = query.filter(Transaction.is_recurring.is_(True))
     if tags:
         tag_names = [t.strip() for t in tags.split(",")]
         query = query.filter(Transaction.tags.any(Tag.name.in_(tag_names)))
@@ -142,7 +145,10 @@ def list_transactions(
                 Transaction.category.ilike(needle),
             )
         )
-    return query.order_by(Transaction.date.desc()).offset(offset).limit(limit).all()
+    # Imports can create many entries on one day with identical timestamps.
+    return query.order_by(
+        Transaction.date.desc(), Transaction.created_at.desc(), Transaction.id.desc()
+    ).offset(offset).limit(limit).all()
 
 
 @router.get("/summary", response_model=TransactionSummary)
@@ -151,6 +157,7 @@ def transaction_summary(
     end_date: date | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    expense_categories_only: bool = False,
 ):
     if cutover_active(db, current_user.id):
         result = report(db, current_user.id, start_date, end_date)
@@ -192,7 +199,9 @@ def transaction_summary(
             total_income += total_f
         else:
             total_expenses += total_f
-        by_category[category] = by_category.get(category, 0) + total_f
+        # Retain the original combined breakdown for existing API clients.
+        if not expense_categories_only or txn_type == TransactionType.expense:
+            by_category[category] = by_category.get(category, 0) + total_f
 
     return TransactionSummary(
         total_income=total_income,

@@ -13,6 +13,8 @@ from .trip import Trip, TripStatus
 from .user_preferences import UserPreferences
 from .user_secret import UserSecret
 from .investment import Investment
+from .money_view import MoneyView
+from .agent_chat import AgentConversation, AgentMessage
 
 __all__ = [
     "User",
@@ -32,6 +34,9 @@ __all__ = [
     "UserPreferences",
     "UserSecret",
     "Investment",
+    "MoneyView",
+    "AgentConversation",
+    "AgentMessage",
 ]
 
 from .line_finance import (

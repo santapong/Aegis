@@ -1,5 +1,10 @@
 # Analytics warehouses (Redshift, BigQuery, Snowflake, ClickHouse)
 
+These exports come from the web backend. The [desktop edition](../desktop/README.md)
+offers local CSV and PDF exports and has no warehouse endpoint. Its
+encrypted backup is a recovery artifact. Treat any exported financial
+records as private data and keep them outside the source repository.
+
 This page is for operators who want to run BI dashboards, ML feature engineering, or compliance reporting on top of Aegis data without those workloads competing with the operational app for resources.
 
 ## Architecture that works (CDC pipeline)

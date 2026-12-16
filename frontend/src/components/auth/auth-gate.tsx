@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { Sidebar } from "@/components/ui/sidebar";
 import { StatusBar } from "@/components/ui/status-bar";
 import { safeAuthReturn } from "@/lib/auth-return";
+
+const AIPanel = dynamic(
+  () => import("@/components/ai/ai-panel").then((m) => m.AIPanel),
+  { ssr: false },
+);
 
 const AUTH_PAGES = ["/login", "/register"];
 const PUBLIC_PAGES = ["/welcome", "/landing", "/docs", "/demo"];
@@ -21,6 +27,7 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const owner = useAuthStore((s) => s.user?.id);
   const pathname = usePathname();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -75,7 +82,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div key={owner} className="flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex flex-1 flex-col min-w-0">
         <main
@@ -91,6 +98,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         </main>
         {!["/cashflow", "/accounts", "/review"].includes(pathname) && <StatusBar />}
       </div>
+      <AIPanel />
     </div>
   );
 }

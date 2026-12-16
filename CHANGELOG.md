@@ -6,7 +6,75 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Web application
+
+- Restored the Union wordmark colors on the public site independently of
+  the workspace button palette. Added searchable Ubuntu and money-view
+  guides, and separated desktop entries in the public changelog.
+- The demo and documentation now load the bundled Syne font, removing a
+  Google Fonts download that failed during the web preview build.
+- Money views and agent queries now use verified ledger activity after
+  cutover. Refunds reduce spending, overlapping limits count a transaction
+  once overall, and model queries keep different currencies separate.
+  Corrected rolling date ranges and forecast schedules.
+- Restricted model destinations to operator configuration. Additional
+  approved endpoints receive no saved or server credentials. Agent
+  confirmations now expire, are tied to one owner and safely handle retries.
+  Creating a view no longer replaces an existing one. Workspace previews
+  validate referenced trips and parent plans before applying changes.
+  See [provider and financial safeguards](docs/design/020-money-view-and-agent-safeguards.md).
+- Updated the PostgreSQL release check to the reviewed migration
+  `c20261214001`. It still requires an explicit target for an upgrade, rejects
+  stale targets, and now verifies existing preferences and money views
+  alongside financial records. Added coverage for release drift, conflicting
+  default views and transactional rollback.
+- Fixed budget comparisons for overlapping dates and trip restrictions. An
+  expense contributes once to overall spending and only to applicable limits.
+  Added an optional expense-only category breakdown, stable transaction
+  pagination and server-side recurring filtering. Date entry follows the
+  local calendar and new plans use the active currency.
+
+- **Multi-turn Financial AI Agent & Global Drawer**: Upgraded AI Advisor into a Warm Calm **AI Agent** drawer (`AuthGate`-mounted across every workspace route) removing all Claude-only copy, adding multi-turn conversation with user-scoped tool calls (`get_financial_summary`, structured `query_financial_data`, `list_user_views`, `run_cashflow_forecast`) plus graceful fallback for toolless models, confirmation-gated action proposals (`create_view`, `create_budget`, `create_goal`, `create_plan` via `POST /api/ai/agent/apply`), interactive **Forecast** (`3m`/`6m`/`12m` KPIs & insights via `POST /api/ai/forecast`), and working server-backed **Insights** dismiss (`DELETE /api/ai/history/{rec_id}`).
+- **Universal 8-Provider, Custom Base URL & Free-Text Model Switching**: Expanded AI runtime support to 8 providers (`openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `typhoon`, `ollama`, `custom`), added `UserPreferences.ai_base_url` (`c20261209001` migration), per-request provider/model/base-URL overrides, free-text custom model IDs (e.g. `sol`, `gpt-5`, `o4-mini`, `llama3.2`), inline `<AIModelSelector>` in AI Agent & Build with AI, and Gemini/OpenRouter pricing & secret redaction.
+- **Iterative Build View with AI & Live Preview**: Added inline model selection, iterative refinement (`current_config` + `current_title` + draft undo stack), schema auto-normalization + local JSON fallback in `POST /api/ai/generate-view`, and `Live Preview` tab powered by `POST /api/views/preview` rendering live `<WidgetCard>` widgets before saving.
+- **Warm Calm Workspace UX/UI & Typography**: Refreshed the authenticated workspace with `Plus Jakarta Sans` + `IBM Plex Sans Thai` + `JetBrains Mono` typography, refined warm parchment light (`horizon`) and deep forest dark (`horizon-dark`) palettes, soft rounded surfaces, decluttered Sidebar/Headers/WidgetCards (removing cockpit `CodeChip` prefixes), polished `/plans` (with 4-card summary strip), `/transactions`, `/budgets` (fixing spurious unreviewed-currency notices when ledger cutover is off), and `/settings`, plus fixed the initial hard-reload React Query cache clear in `providers.tsx`.
+- **Config-driven YAML/JSON Money Views**: Added `money_views` persistence, strict `MoneyViewConfig` v1 validation (`backend/app/schemas/money_view.py`), allowlisted SQLAlchemy aggregation across 9 widget types (`kpi_card`, `bar_chart`, `line_area_chart`, `donut_chart`, `budget_progress`, `goal_tracker`, `gantt_timeline`, `transactions_table`, `ai_summary`), 4 built-in presets, `/api/views/*` CRUD/YAML import/export/render endpoints, dynamic Horizon dashboard & `/views/[slug]` workspace, YAML/JSON drawer editor, and AI view builder (`POST /api/ai/generate-view`).
+- **OpenAI first-class provider**: Added `openai` provider (`OPENAI_API_KEY`, `OPENAI_MODEL=gpt-4.1-mini`, `UserPreferences.ai_provider`, per-provider encrypted keys in `user_secrets`, `sk-proj-*` redaction, `max_completion_tokens`, non-chat model filtering, OpenAI token pricing as of `2026-12`), plus in-app Provider & Key selector in Settings.
+- **MCP v2 agent setup (`aegis-mcp` v2.0.0)**: Added 15 new tools (33 total) for view authoring/preview (`list_views`, `get_view_config`, `upsert_view_config`, `delete_view`, `preview_view_data`, `apply_view_preset`), savings goals & debts (`list_savings_goals`, `create_savings_goal`, `contribute_savings_goal`, `list_debts`, `create_debt`, `update_debt`), preferences, and atomic `bulk_setup_workspace` (with `dry_run` preview), plus `aegis-mcp --check` diagnostics and core `mcp` + `pyyaml` packaging.
+- **Capability-gated core spine**: Added `GET /api/capabilities` so disabled `cashflow` and `finance_ledger`/`line_finance` subsystems stay hidden from sidebar and settings navigation while keeping existing routes/data reversible.
 - Apply Union as Aegis application branding; retire the public Brand Studio page and links while preserving app icons and old-link redirects.
+
+### Changed
+
+- Documentation topic filters now match all task words and section titles,
+  consistently with the guide search (for example, “import csv”).
+
+### Tests
+
+- Added guarded Robot Framework browser journeys for public navigation,
+  fictional demo changes, documentation, access forms and responsive themes.
+
+## [desktop-v0.1.0-6] - 2026-12-16
+
+### Added
+
+- The Ubuntu 24.04 amd64 desktop edition opens a private, encrypted ledger
+  from the application menu. It includes local Thai and Latin fonts, manual
+  and idle locking, encrypted backups and recovery of the prior vault.
+- Added offline cash planning, personal money views, checked CSV import,
+  and CSV and PDF exports in the ledger currency.
+- Documented new installation, per-user upgrades and recovery. The direct
+  upgrade from `0.1.0-4` preserves the existing vault schema.
+
+### Fixed
+
+- Corrected spending across overlapping budgets and date windows. An
+  expense contributes once to the combined amount. Money views account
+  for refunds and keep amounts in their recorded currency.
+- Preserved same-day transaction ordering, date defaults at local midnight
+  and full access to controls in compact windows.
+
+[Desktop release notes and verification](docs/releases/desktop-v0.1.0-6/README.md)
 
 ## [1.5.0] - 2026-10-25
 

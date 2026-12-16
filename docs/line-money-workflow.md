@@ -1,5 +1,10 @@
 # Aegis LINE money workflow
 
+This workflow is for a configured tracked ledger on the server. It does
+not open, synchronize or migrate an [Ubuntu desktop vault](../desktop/README.md).
+For the current reporting rules, read [money views and agent safeguards](design/020-money-view-and-agent-safeguards.md).
+The following implementation checkpoint remains dated evidence.
+
 Implementation checkpoint: October 25, 2026, Asia/Bangkok. The [October 18 SDD](design/016-line-money-ledger-sdd.md) implementation is in an isolated worktree, with the setup/budget extension documented below. The separate fictional-money Pi phone pilot passed text → preview → owner Confirm → posted reply on October23: one THB 1 expense changed THB 1,000 to THB 999. Its two n8n workflows remain paused at the owner's choice. Slip OCR and production acceptance remain pending. See the [pilot receipt](validation/2026-10-23-phone-pilot/README.md).
 
 ## What was reconciled

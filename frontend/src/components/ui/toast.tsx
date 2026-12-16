@@ -8,10 +8,10 @@ import type { Toast as ToastType } from "@/stores/toast-store";
 import { cn } from "@/lib/utils";
 
 const toastConfig = {
-  success: { icon: CheckCircle2, color: "text-emerald-500", ring: "ring-emerald-500/20" },
-  error: { icon: XCircle, color: "text-[var(--bad)]", ring: "ring-red-500/20" },
-  warning: { icon: AlertTriangle, color: "text-amber-500", ring: "ring-amber-500/20" },
-  info: { icon: Info, color: "text-indigo-500", ring: "ring-indigo-500/20" },
+  success: { icon: CheckCircle2, color: "text-success", ring: "ring-success/20" },
+  error: { icon: XCircle, color: "text-destructive", ring: "ring-destructive/20" },
+  warning: { icon: AlertTriangle, color: "text-warning", ring: "ring-warning/20" },
+  info: { icon: Info, color: "text-primary", ring: "ring-primary/20" },
 };
 
 function ToastItem({ toast }: { toast: ToastType }) {
@@ -27,6 +27,8 @@ function ToastItem({ toast }: { toast: ToastType }) {
   return (
     <motion.div
       layout
+      role="status"
+      aria-live="polite"
       initial={{ opacity: 0, y: 20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, x: 100, scale: 0.95 }}
@@ -45,10 +47,12 @@ function ToastItem({ toast }: { toast: ToastType }) {
         )}
       </div>
       <button
+        type="button"
+        aria-label="Dismiss notification"
         onClick={() => removeToast(toast.id)}
-        className="shrink-0 p-0.5 rounded-md hover:bg-accent transition-colors"
+        className="shrink-0 p-1 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
       >
-        <X size={14} className="text-muted-foreground" />
+        <X size={14} />
       </button>
     </motion.div>
   );

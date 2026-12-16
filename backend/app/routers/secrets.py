@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
+from ..cache import get_cache
 from ..database import get_db
 from ..models.user import User
 from ..models.user_secret import KNOWN_SECRET_NAMES, UserSecret
@@ -107,6 +108,7 @@ def set_secret(
     # new key would otherwise keep hitting the provider with the old one until
     # the process restarted.
     invalidate_ai_clients()
+    get_cache().delete_prefix("ai:models:")
 
     return SecretStatus(
         key_name=key_name, configured=True, masked=mask(value), decryptable=True
@@ -127,5 +129,6 @@ def delete_secret(
     ).delete()
     db.commit()
     invalidate_ai_clients()
+    get_cache().delete_prefix("ai:models:")
 
     return SecretStatus(key_name=key_name, configured=False, masked=None)

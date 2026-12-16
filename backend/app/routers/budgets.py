@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func as sa_func
+from sqlalchemy import and_, func as sa_func, or_
 from sqlalchemy.orm import Session
 from datetime import date, timedelta
 
@@ -103,6 +103,8 @@ def budget_comparison(
             )
         comparisons = [
             BudgetComparison(
+                budget_id=b["id"],
+                budget_name=budget.name,
                 category=b["category"],
                 budget_amount=int(b["budget_minor"]) / 100,
                 actual_spent=int(b["spent_minor"]) / 100,
@@ -114,7 +116,7 @@ def budget_comparison(
                 else 0,
                 over_budget=int(b["spent_minor"]) > int(b["budget_minor"]),
             )
-            for b in exact
+            for budget, b in zip(budgets, exact)
         ]
         covered = report(db, current_user.id, period_start, period_end)["transactions"]
         spent = sum(
@@ -137,37 +139,41 @@ def budget_comparison(
             total_spent=spent / 100,
         )
 
-    # Aggregate expense totals per category in a single GROUP BY query
-    # instead of loading every expense row into Python and summing.
-    # Rows returned: ≤ number-of-distinct-categories (typically 4-30),
-    # regardless of how many transactions sit in the window. Was a
-    # full-window scan on a hot path called by the dashboard.
-    spent_rows = (
-        db.query(
-            Transaction.category,
-            sa_func.coalesce(sa_func.sum(Transaction.amount), 0).label("total"),
-        )
+    # The same expense can count toward two overlapping limits. Match each
+    # limit's own dates and trip, then count each transaction once overall.
+    matches = (
+        db.query(Transaction)
+        .join(Budget, and_(
+            Budget.user_id == Transaction.user_id,
+            Budget.category == Transaction.category,
+            Budget.period_start <= Transaction.date,
+            Budget.period_end >= Transaction.date,
+            or_(Budget.trip_id.is_(None), Budget.trip_id == Transaction.trip_id),
+        ))
         .filter(
-            (Transaction.user_id == current_user.id)
-            & Transaction.workspace_id.is_(None),
+            Transaction.user_id == current_user.id,
+            Transaction.workspace_id.is_(None),
             Transaction.type == TransactionType.expense,
             Transaction.date >= period_start,
             Transaction.date <= period_end,
         )
-        .group_by(Transaction.category)
-        .all()
     )
-    spent_by_category: dict[str, float] = {
-        cat: float(total or 0) for cat, total in spent_rows
-    }
+    spent_by_id = dict(
+        matches.with_entities(Budget.id, sa_func.sum(Transaction.amount))
+        .group_by(Budget.id).all()
+    )
+    covered = matches.with_entities(Transaction.id, Transaction.amount).distinct().subquery()
+    total_spent = float(db.query(sa_func.sum(covered.c.amount)).scalar() or 0)
 
     comparisons = []
     for b in budgets:
-        actual = spent_by_category.get(b.category, 0)
+        actual = float(spent_by_id.get(b.id, 0))
         remaining = float(b.amount) - actual
         usage = (actual / float(b.amount) * 100) if float(b.amount) > 0 else 0
         comparisons.append(
             BudgetComparison(
+                budget_id=b.id,
+                budget_name=b.name,
                 category=b.category,
                 budget_amount=float(b.amount),
                 actual_spent=actual,
@@ -178,7 +184,6 @@ def budget_comparison(
         )
 
     total_budgeted = sum(float(b.amount) for b in budgets)
-    total_spent = sum(c.actual_spent for c in comparisons)
 
     return BudgetComparisonResponse(
         period_start=period_start,

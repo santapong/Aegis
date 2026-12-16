@@ -15,25 +15,25 @@ Screenshots only establish visible content and layout. No claim of measured comp
 
 Original: the planner example works well, but the product category is implicit. Updated: the first viewport calls Aegis a personal finance app and describes manual/CSV entry. The identity, headline and sample remain consistent.
 
-![Step 1 before: landing](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/01-landing-before.png)
+![Step 1 before: landing](01-landing-before.png)
 
-![Step 1 after: landing](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/04-landing-desktop.png)
+![Step 1 after: landing](04-landing-desktop.png)
 
 ### 2. Understand the workflow — guided
 
 Original: useful Record/Arrange/Review examples. Updated: more direct explanatory copy, a first-month routine and a working deep link to the beginner guide. The sample remains interactive and clearly illustrative.
 
-![Step 2 before: workflow](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/02-how-it-works-before.png)
+![Step 2 before: workflow](02-how-it-works-before.png)
 
-![Step 2 after: workflow and guide entry](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/05-workflow-desktop.png)
+![Step 2 after: workflow and guide entry](05-workflow-desktop.png)
 
 ### 3. Learn how to begin — ready for review
 
 Original: inconsistent header, feature inventory instead of instructions, outdated AI/setup details. Updated: shared public navigation, a concrete first-month guide, clear record/plan distinction, data/export scope and secondary setup/API information. Desktop contents and mobile native disclosures have working destinations.
 
-![Step 3 before: Documentation](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/03-docs-before.png)
+![Step 3 before: Documentation](03-docs-before.png)
 
-![Step 3 after: Documentation](/mnt/data/company/apps/Aegis/docs/validation/2026-09-28-landing-docs/06-docs-desktop.png)
+![Step 3 after: Documentation](06-docs-desktop.png)
 
 ## Verification and limits
 

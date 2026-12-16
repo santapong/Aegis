@@ -8,6 +8,7 @@ effects from control postings rather than trusting a mutable cached effect.
 from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException
+from sqlalchemy.orm import selectinload
 
 from ..models.transaction import Transaction
 
@@ -72,13 +73,13 @@ def guard_legacy_transaction_dto(db, owner_id):
         )
 
 
-def canonical_transactions(db, owner_id, start=None, end=None):
+def canonical_transactions(db, owner_id, start=None, end=None, *, effects_only=False):
     from .money_ledger import MoneyError, financial_transactions
 
     try:
         return [
             {"origin": "ledger", "currency": "THB", **row}
-            for row in financial_transactions(db, owner_id, start, end)
+            for row in financial_transactions(db, owner_id, start, end, effects_only=effects_only)
         ]
     except MoneyError as exc:
         raise HTTPException(
@@ -86,17 +87,21 @@ def canonical_transactions(db, owner_id, start=None, end=None):
         ) from exc
 
 
-def report(db, owner_id, start=None, end=None, *, category=None, trip_id=None):
-    rows = canonical_transactions(db, owner_id, start, end)
+def report(db, owner_id, start=None, end=None, *, category=None, trip_id=None, effects_only=False):
+    rows = canonical_transactions(db, owner_id, start, end, effects_only=effects_only)
     legacy_query = db.query(Transaction).filter(
-        Transaction.user_id == owner_id, Transaction.migrated_journal_id.is_(None)
+        Transaction.user_id == owner_id,
+        Transaction.workspace_id.is_(None),
+        Transaction.migrated_journal_id.is_(None),
     )
     if start:
         legacy_query = legacy_query.filter(Transaction.date >= start)
     if end:
         legacy_query = legacy_query.filter(Transaction.date <= end)
     unverified = []
-    for row in legacy_query:
+    for row in legacy_query.options(selectinload(Transaction.tags)).order_by(
+        Transaction.date, Transaction.created_at, Transaction.id
+    ):
         if row.migration_currency != "THB":
             unverified.append(
                 {

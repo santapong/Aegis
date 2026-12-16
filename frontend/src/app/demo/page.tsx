@@ -1,17 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Syne } from "next/font/google";
+import { syne } from "@/fonts/syne-latin";
 import { ArrowRight, Cloud, Server } from "lucide-react";
 import { MarketingHeader } from "@/components/marketing/marketing-header";
 import { SITE_URL } from "@/lib/site";
 import { DemoWorkspace } from "./workspace";
 import s from "./demo.module.css";
-const syne = Syne({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  display: "swap",
-  variable: "--font-syne",
-});
+
 export const metadata: Metadata = {
   title: { absolute: "Try a money plan — Aegis Demo" },
   description:

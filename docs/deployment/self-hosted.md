@@ -1,5 +1,10 @@
 # Deploy: Self-hosted (Docker Compose)
 
+For a server that people access through a browser, use the procedure
+below. For a private offline ledger on one computer, use the
+[Ubuntu installer](../../desktop/README.md). The server database, signing
+material and backups are separate from the desktop vault.
+
 Run the frontend, backend, Postgres, Redis, ARQ worker and Caddy on a single VPS, fronted by Caddy for automatic HTTPS. **~$5–20 / month** on a $5–10 DigitalOcean droplet or equivalent Hetzner / Linode / Vultr / OVH instance.
 
 ![Deploy: Self-hosted (Docker Compose)](../diagrams/deployment-self-hosted-deploy-self-hosted-docker-compose.svg)
@@ -52,7 +57,8 @@ DATABASE_URL=postgresql://postgres:<password>@db:5432/money_management
 CORS_ORIGINS=["https://aegis.example.com"]
 DEBUG=false
 LOG_FORMAT=json
-ANTHROPIC_API_KEY=...                         # optional
+AI_PROVIDER=anthropic                         # optional provider example
+ANTHROPIC_API_KEY=...                         # only for Anthropic
 STRIPE_SECRET_KEY=...                         # optional
 ```
 
@@ -144,10 +150,20 @@ gunzip -c backups/aegis-20260516.sql.gz | docker compose exec -T db psql -U post
 
 ## Step 6 — Updates
 
+Select the reviewed server commit. Before starting it, save the database
+and required decryption material separately and verify a restore on a
+disposable copy. The [entrypoint](../../backend/docker-entrypoint.sh)
+runs migrations on startup. Coordinate one migration owner and inspect
+the actual revision before retrying a failed deployment.
+
 ```bash
-git pull
-make up-prod   # rebuilds changed images, applies any new migrations on next boot
+git status --short --branch
+git rev-parse HEAD
+make up-prod
 ```
+
+Verify the expected version and database health through the web origin.
+A desktop tag does not select a web release.
 
 For zero-downtime updates with two replicas behind Caddy, use the `docker-compose.scale.yml` pattern (out of scope here — small VPS deployments typically tolerate the ~10-second downtime during a rolling restart).
 

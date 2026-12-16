@@ -2,7 +2,7 @@
 
 25 October 2026, Asia/Bangkok. Owner request: “Can you combine them together ?”
 
-This explicitly authorizes combining the three shortlisted directions. The earlier shortlist-only instruction to keep the three symbols separate is historical for this new exploration. Source: [F / Beacon, E / Kinship and I / Forward](../2026-10-25-logo-shortlist/README.md).
+This explicitly authorizes combining the three shortlisted directions. The earlier shortlist-only instruction to keep the three symbols separate is historical for this new exploration. Source: F / Beacon, E / Kinship and I / Forward (earlier concept shortlist, outside this checkout).
 
 Combine structural qualities into one mark: supportive interlocking bands from Kinship, a rising beacon/sail contour from Beacon, and a flowing folded ribbon from Forward. Avoid a collage of three separate icons. Keep the calm ivory/evergreen identity.
 

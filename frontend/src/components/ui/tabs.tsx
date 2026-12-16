@@ -27,7 +27,10 @@ export function Tabs({ value, onChange, children, className }: TabsProps) {
 
 export function TabList({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("inline-flex items-center gap-1 rounded-lg bg-muted p-1", className)}>
+    <div
+      role="tablist"
+      className={cn("inline-flex items-center gap-1 rounded-xl border border-border/60 bg-muted p-1", className)}
+    >
       {children}
     </div>
   );
@@ -45,9 +48,12 @@ export function Tab({ value, children, className }: TabProps) {
 
   return (
     <button
+      type="button"
+      role="tab"
+      aria-selected={isActive}
       onClick={() => ctx.onChange(value)}
       className={cn(
-        "inline-flex items-center justify-center rounded-md px-3.5 py-1.5 text-sm font-medium transition-all",
+        "inline-flex items-center justify-center rounded-lg px-3.5 py-1.5 text-sm font-medium transition-all",
         isActive
           ? "bg-card text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",
@@ -70,5 +76,9 @@ export function TabPanel({
 }) {
   const ctx = useContext(TabsContext);
   if (ctx.value !== value) return null;
-  return <div className={cn("pt-4", className)}>{children}</div>;
+  return (
+    <div role="tabpanel" className={cn("pt-4", className)}>
+      {children}
+    </div>
+  );
 }
