@@ -10,6 +10,7 @@ import time
 import uuid
 from collections import defaultdict
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import HTTPException
@@ -177,7 +178,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "propose_create_view",
         "description": (
-            "Propose creating or updating a MoneyView dashboard for the user to "
+            "Propose creating a new MoneyView dashboard with an unused slug for the user to "
             "review and confirm before saving."
         ),
         "input_schema": {
@@ -944,7 +945,9 @@ def _propose_create_view(
     if description == "":
         description = None
 
-    is_default = bool(args.get("is_default", False))
+    is_default = args.get("is_default", False)
+    if not isinstance(is_default, bool):
+        return {"error": "is_default must be a boolean"}
     payload = {
         "slug": slug,
         "title": title,
@@ -960,6 +963,7 @@ def _propose_create_view(
             "summary": (
                 f"Save view '{title}' (slug: {slug}, "
                 f"{len(validated.widgets)} widget(s))."
+                + (" Make this the default dashboard." if is_default else "")
             ),
             "payload": payload,
         }
@@ -973,15 +977,26 @@ def _propose_create_view(
     }
 
 
+def _proposal_amount(raw: Any) -> float:
+    """Match the NUMERIC(12, 2) storage used for budgets, plans and goals."""
+    try:
+        value = Decimal(str(raw))
+    except InvalidOperation as exc:
+        raise ValueError("Invalid amount") from exc
+    if not value.is_finite() or not 0 <= value < 10**10 or value != round(value, 2):
+        raise ValueError("Enter a non-negative amount below 10 billion with at most two decimals.")
+    return float(value)
+
+
 def _propose_create_budget(
     engine: AIEngine, args: dict[str, Any], proposals: list[dict[str, Any]]
 ) -> dict[str, Any]:
     name = str(args.get("name") or "").strip()[:255]
     category = str(args.get("category") or "").strip()[:100]
     try:
-        amount = float(args.get("amount"))
-    except (TypeError, ValueError):
-        return {"error": "amount must be a positive number"}
+        amount = _proposal_amount(args.get("amount"))
+    except ValueError as exc:
+        return {"error": str(exc)}
     if not name or not category or not math.isfinite(amount) or round(amount, 2) <= 0:
         return {"error": "name, category, and positive amount are required"}
 
@@ -999,6 +1014,7 @@ def _propose_create_budget(
         "name": name,
         "category": category,
         "amount": round(amount, 2),
+        "currency": _user_currency(engine.db, engine.user_id),
         "period_start": p_start.isoformat(),
         "period_end": p_end.isoformat(),
     }
@@ -1008,7 +1024,7 @@ def _propose_create_budget(
             "action_type": "create_budget",
             "title": f"Create Budget: {name}",
             "summary": (
-                f"{category} budget of {amount:,.2f} "
+                f"{category} budget of {payload['currency']} {amount:,.2f} "
                 f"({p_start.isoformat()} to {p_end.isoformat()})."
             ),
             "payload": payload,
@@ -1023,17 +1039,14 @@ def _propose_create_budget(
 
 
 def _propose_create_goal(
-    args: dict[str, Any], proposals: list[dict[str, Any]]
+    engine: AIEngine, args: dict[str, Any], proposals: list[dict[str, Any]]
 ) -> dict[str, Any]:
     name = str(args.get("name") or "").strip()[:255]
     try:
-        target = float(args.get("target_amount"))
-    except (TypeError, ValueError):
-        return {"error": "target_amount must be a positive number"}
-    try:
-        current = float(args.get("current_amount") or 0)
-    except (TypeError, ValueError):
-        return {"error": "current_amount must be a number"}
+        target = _proposal_amount(args.get("target_amount"))
+        current = _proposal_amount(args.get("current_amount", 0))
+    except ValueError as exc:
+        return {"error": str(exc)}
     if not name or not math.isfinite(target) or not math.isfinite(current) or round(target, 2) <= 0 or current < 0:
         return {"error": "name, positive target_amount, and non-negative current_amount are required"}
 
@@ -1047,6 +1060,7 @@ def _propose_create_goal(
         "name": name,
         "target_amount": round(target, 2),
         "current_amount": round(current, 2),
+        "currency": _user_currency(engine.db, engine.user_id),
         "deadline": deadline.isoformat() if deadline else None,
         "category": category,
     }
@@ -1055,7 +1069,11 @@ def _propose_create_goal(
             "id": str(uuid.uuid4()),
             "action_type": "create_goal",
             "title": f"Create Savings Goal: {name}",
-            "summary": f"Target {target:,.2f} ({category}).",
+            "summary": (
+                f"Target {payload['currency']} {target:,.2f} ({category}). "
+                f"Already saved {payload['currency']} {current:,.2f}."
+                + (f" Due {deadline.isoformat()}." if deadline else "")
+            ),
             "payload": payload,
         }
     )
@@ -1075,11 +1093,9 @@ def _propose_create_plan(
     if not title or category not in {e.value for e in PlanCategory}:
         return {"error": "title and valid category (income/expense/investment/savings) are required"}
     try:
-        amount = float(args.get("amount"))
-    except (TypeError, ValueError):
-        return {"error": "amount must be a non-negative number"}
-    if not math.isfinite(amount) or amount < 0:
-        return {"error": "amount must be >= 0"}
+        amount = _proposal_amount(args.get("amount"))
+    except ValueError as exc:
+        return {"error": str(exc)}
 
     today = financial_today(engine.db, engine.user_id)
     try:
@@ -1113,8 +1129,9 @@ def _propose_create_plan(
             "action_type": "create_plan",
             "title": f"Create Plan: {title}",
             "summary": (
-                f"{category.title()} plan '{title}' of {amount:,.2f} "
-                f"({recurrence}, starting {sdate.isoformat()})."
+                f"{category.title()} plan of {payload['currency']} {amount:,.2f} "
+                f"({recurrence}, {priority} priority), starting {sdate.isoformat()}"
+                + (f" and ending {edate.isoformat()}." if edate else ".")
             ),
             "payload": payload,
         }
@@ -1175,7 +1192,7 @@ def _execute_agent_tool(
     elif tool_name == "propose_create_budget":
         result = _propose_create_budget(engine, args, proposals)
     elif tool_name == "propose_create_goal":
-        result = _propose_create_goal(args, proposals)
+        result = _propose_create_goal(engine, args, proposals)
     elif tool_name == "propose_create_plan":
         result = _propose_create_plan(engine, args, proposals)
     else:
@@ -1722,6 +1739,10 @@ def apply_proposed_action(
             return receipt
         if int(timestamp) <= time.time():
             raise HTTPException(409, "This proposal has expired. Request a new one.")
+        if action_type in ("create_budget", "create_goal") and (
+            "currency" in fields and fields["currency"] != _user_currency(db, user_id)
+        ):
+            raise HTTPException(409, "The ledger currency changed. Request a new proposal.")
         result = _create_resource(db, user_id, action_type, fields)
         _save(db, user_id, _APPLY_SCOPE, identity, body, result)
         db.commit()

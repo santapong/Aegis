@@ -3,6 +3,7 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -149,6 +150,47 @@ def test_rollback_includes_view_and_receipt(monkeypatch):
         ai_agent.apply_proposed_action(db, owner, **action)
         assert db.query(MoneyView).count() == db.query(LedgerIdempotency).count() == 1
     engine.dispose()
+
+
+def test_preview_discloses_default_and_money_changes(monkeypatch):
+    engine = SimpleNamespace(db=None, user_id="example")
+    monkeypatch.setattr(ai_agent, "_user_currency", lambda *_: "THB")
+    proposals = []
+    args = {"title": "Another view", "config": {"widgets": []}}
+    result = ai_agent._propose_create_view({**args, "is_default": "false"}, proposals)
+    assert "error" in result and not proposals
+    ai_agent._propose_create_view({**args, "is_default": True}, proposals)
+    assert "default dashboard" in proposals[-1]["summary"]
+    goal = {
+        "name": "Trip",
+        "target_amount": 500,
+        "current_amount": 12.34,
+        "deadline": "2027-09-08",
+    }
+    ai_agent._propose_create_goal(engine, goal, proposals)
+    preview = proposals[-1]["summary"]
+    assert "THB 500.00" in preview and "THB 12.34" in preview
+    assert "2027-09-08" in preview and proposals[-1]["payload"]["currency"] == "THB"
+    for bad in (False, -1, 0.001, "NaN", 10**10):
+        result = ai_agent._propose_create_goal(
+            engine, {**goal, "current_amount": bad}, proposals
+        )
+        assert "error" in result
+    assert len(proposals) == 2
+
+
+def test_currency_change_before_approval_requires_new_proposal(client):
+    headers, owner = _register(client)
+    action = approved(owner, name="Dining", category="food", amount=440, currency="THB")
+    assert (
+        client.put(
+            "/api/preferences", headers=headers, json={"currency": "USD"}
+        ).status_code
+        == 200
+    )
+    result = client.post("/api/ai/agent/apply", headers=headers, json=action)
+    assert result.status_code == 409 and "currency" in result.json()["detail"]
+    assert not client.get("/api/budgets/", headers=headers).json()
 
 
 @pytest.mark.skipif(
