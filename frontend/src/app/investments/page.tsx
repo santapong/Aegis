@@ -1,10 +1,12 @@
 "use client";
 
+import { desktop } from "@/lib/desktop";
+
 import { useState } from "react";
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { investmentsAPI } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, getActiveCurrency } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
 import { PageHeader } from "@/components/ui/page-header";
@@ -38,7 +40,8 @@ export default function InvestmentsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Investment | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState(defaultForm);
+  const newForm = () => desktop ? { ...defaultForm, currency: getActiveCurrency() } : defaultForm;
+  const [form, setForm] = useState(newForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // When the search API is unavailable / crypto-only, the user can fall back
   // to hand-typing the EXCHANGE:TICKER string (with the existing regex guard).
@@ -106,7 +109,7 @@ export default function InvestmentsPage() {
   const closeForm = () => {
     setShowCreate(false);
     setEditing(null);
-    setForm(defaultForm);
+    setForm(newForm());
     setErrors({});
     setManualEntry(false);
   };
@@ -211,7 +214,7 @@ export default function InvestmentsPage() {
     queryKey: ["mkt-quote", selectedSymbol],
     queryFn: () => marketAPI.quote(selectedSymbol),
     // Only fetch once a well-formed symbol is present and the modal is open.
-    enabled: showCreate && hasSymbol,
+    enabled: !desktop && showCreate && hasSymbol,
     staleTime: 30_000,
   });
 
@@ -238,7 +241,7 @@ export default function InvestmentsPage() {
         <PageHeader
           code="INV"
           title="Investments"
-          subtitle="Track holdings and watch live price charts powered by TradingView."
+          subtitle={desktop ? "Enter holdings and update prices manually in your ledger currency." : "Track holdings and watch live price charts powered by TradingView."}
           action={
             <Button icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
               Add Holding
@@ -290,7 +293,7 @@ export default function InvestmentsPage() {
         <EmptyState
           icon={LineChart}
           title="No holdings yet"
-          description="Add a stock, ETF, or crypto holding to track its value with a TradingView chart."
+          description={desktop ? "Add a holding with its cost, number of units and current price." : "Add a stock, ETF, or crypto holding to track its value with a TradingView chart."}
           action={
             <Button icon={<Plus size={16} />} onClick={() => setShowCreate(true)}>
               Add your first holding
@@ -363,9 +366,11 @@ export default function InvestmentsPage() {
                     </span>
                   </div>
 
-                  <div className="rounded-lg border border-border overflow-hidden">
-                    <TradingViewWidget symbol={h.tradingview_symbol} height={220} />
-                  </div>
+                  {!desktop && (
+                    <div className="rounded-lg border border-border overflow-hidden">
+                      <TradingViewWidget symbol={h.tradingview_symbol} height={220} />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
@@ -409,10 +414,10 @@ export default function InvestmentsPage() {
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               error={errors.name}
             />
-            {manualEntry ? (
+            {desktop || manualEntry ? (
               <div className="space-y-1.5">
                 <Input
-                  label="TradingView Symbol"
+                  label={desktop ? "Exchange and ticker" : "TradingView Symbol"}
                   placeholder="NASDAQ:AAPL, SET:PTT, BINANCE:BTCUSDT"
                   value={form.tradingview_symbol}
                   onChange={(e) =>
@@ -420,7 +425,7 @@ export default function InvestmentsPage() {
                   }
                   error={errors.tradingview_symbol}
                 />
-                {!editing && (
+                {!desktop && !editing && (
                   <button
                     type="button"
                     onClick={() => setManualEntry(false)}
@@ -452,7 +457,7 @@ export default function InvestmentsPage() {
             )}
 
             {/* Live preview once a well-formed symbol is present. */}
-            {hasSymbol && (
+            {!desktop && hasSymbol && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted-foreground">
@@ -504,6 +509,7 @@ export default function InvestmentsPage() {
                 label="Currency"
                 placeholder="USD, THB..."
                 value={form.currency}
+                readOnly={desktop}
                 onChange={(e) =>
                   setForm({ ...form, currency: e.target.value.toUpperCase() })
                 }

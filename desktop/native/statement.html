@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>Personal ledger · {{ start }} – {{ end }}</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm;
+    @bottom-left { content: 'Aegis  /  Personal ledger'; color: #537568; font-size: 9pt }
+    @bottom-right { content: counter(page) '  /  ' counter(pages); font-size: 9pt }
+  }
+  body { font: 11pt sans-serif; color: #173a2f }
+  header { padding: 20pt; border-radius: 12pt; background: #164637; color: white }
+  header b { color: #dce9af }
+  h1 { margin: 18pt 0 8pt; font-size: 23pt }
+  h2 { font-size: 15pt; margin-top: 24pt }
+  .totals { width: 100%; display: table; margin-top: 15pt }
+  .totals div { display: table-cell; padding: 12pt; background: #eff4e9 }
+  strong { display: block; font-size: 14pt; margin-top: 5pt }
+  table { width: 100%; border-collapse: collapse }
+  th,td { text-align: left; padding: 9pt 6pt; border-bottom: 1pt solid #dde5df; overflow-wrap: anywhere }
+  td:last-child,th:last-child { text-align: right }
+  td:nth-child(2) { width: 34% }
+  tr { break-inside: avoid }
+  i { display: block; height: 6pt; background: #47805e; border-radius: 4pt }
+  p { color: #52665b; line-height: 1.5 }
+</style>
+<header><b>AEGIS &nbsp; / &nbsp; {{ currency }}</b><h1>Personal ledger</h1>
+{{ start }} – {{ end }} &nbsp; · &nbsp; {{ totals.count }} recorded transactions</header>
+<div class="totals">
+{% for label, value in [('Income', totals.total_income), ('Expenses', totals.total_expenses), ('Net', totals.net)] %}
+  <div>{{ label }}<strong>{{ currency }} {{ "{:,.2f}".format(value) }}</strong></div>
+{% endfor %}
+</div>
+<h2>Spending by category</h2>
+{% if rows %}
+<table>
+<thead><tr><th>Category</th><th>Share</th><th>Amount ({{ currency }})</th></tr></thead>
+<tbody>
+{% for category, amount in rows %}
+<tr><td>{{ category }}</td><td><i style="width:{{ 100 * amount / totals.total_expenses if totals.total_expenses else 0 }}%"></i></td>
+<td>{{ "{:,.2f}".format(amount) }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p>No expenses recorded for this period.</p>{% endif %}
+<p>Net is income minus expenses for this period. Cash planning workspaces are separate.</p>
+</html>

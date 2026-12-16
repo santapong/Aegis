@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Added [Aegis Desktop](desktop/README.md), a local Ubuntu 24.04 amd64 package
+  with an encrypted personal vault, native backup and restore, bundled React
+  screens, offline cash planning, validated CSV import and currency-aware PDF
+  reports. Existing server databases are never imported automatically.
+- Fixed budget comparisons for overlapping dates and trip restrictions. An
+  expense contributes once to overall spending and only to applicable limits.
+  Added an optional expense-only category breakdown, stable transaction
+  pagination and server-side recurring filtering. Date entry follows the
+  local calendar and new plans use the active currency.
+
 - **Multi-turn Financial AI Agent & Global Drawer**: Upgraded AI Advisor into a Warm Calm **AI Agent** drawer (`AuthGate`-mounted across every workspace route) removing all Claude-only copy, adding multi-turn conversation with user-scoped tool calls (`get_financial_summary`, structured `query_financial_data`, `list_user_views`, `run_cashflow_forecast`) plus graceful fallback for toolless models, confirmation-gated action proposals (`create_view`, `create_budget`, `create_goal`, `create_plan` via `POST /api/ai/agent/apply`), interactive **Forecast** (`3m`/`6m`/`12m` KPIs & insights via `POST /api/ai/forecast`), and working server-backed **Insights** dismiss (`DELETE /api/ai/history/{rec_id}`).
 - **Universal 8-Provider, Custom Base URL & Free-Text Model Switching**: Expanded AI runtime support to 8 providers (`openai`, `anthropic`, `gemini`, `openrouter`, `groq`, `typhoon`, `ollama`, `custom`), added `UserPreferences.ai_base_url` (`c20261209001` migration), per-request provider/model/base-URL overrides, free-text custom model IDs (e.g. `sol`, `gpt-5`, `o4-mini`, `llama3.2`), inline `<AIModelSelector>` in AI Agent & Build with AI, and Gemini/OpenRouter pricing & secret redaction.
 - **Iterative Build View with AI & Live Preview**: Added inline model selection, iterative refinement (`current_config` + `current_title` + draft undo stack), schema auto-normalization + local JSON fallback in `POST /api/ai/generate-view`, and `Live Preview` tab powered by `POST /api/views/preview` rendering live `<WidgetCard>` widgets before saving.

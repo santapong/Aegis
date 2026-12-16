@@ -1,5 +1,10 @@
 # Aegis — AI-Powered Money Management
 
+**Linux desktop** · [Aegis Desktop for Ubuntu 24.04 amd64](desktop/README.md)
+runs in a GTK window with an encrypted local vault. See the
+[install and recovery instructions](desktop/START-HERE.txt).
+The following sections describe the server and web application.
+
 AI-powered financial planning with calendar, Gantt charts, cookie-session auth, Stripe payments, keyboard-first navigation, PDF reports, and smart recommendations powered by Claude, Typhoon, or Groq.
 
 Status: **v1.3.0 — generally available.** See [CHANGELOG.md](CHANGELOG.md) — v1.3.0 is a UX restraint pass (cosmic backdrop confined to marketing routes, collapsible sidebar clusters, a customizable dashboard widget grid, a consolidated 9-step type scale), on top of v1.2.0's security work (httpOnly cookies, Google sign-in, FK cascade, body-size cap), multi-DB compatibility, the cache layer, and a full performance pass. [ROADMAP.md](ROADMAP.md) tracks longer-term direction.

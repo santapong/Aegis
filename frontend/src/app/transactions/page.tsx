@@ -1,15 +1,18 @@
 "use client";
 
+import { desktop } from "@/lib/desktop";
+
 import Link from "next/link";
+import { format, subMonths } from "date-fns";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { financeAPI } from "@/lib/finance-api";
 import { FinanceError } from "@/components/finance/shared";
 
 import { memo, useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { transactionsAPI, tagsAPI, tripsAPI } from "@/lib/api";
+import { APIError, transactionsAPI, tagsAPI, tripsAPI } from "@/lib/api";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { staggerContainer, staggerItem } from "@/lib/animations";
@@ -230,13 +233,21 @@ function LegacyTransactionsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const defaultStartDate = useMemo(
-    () => new Date(new Date().setMonth(new Date().getMonth() - 1)).toISOString().split("T")[0],
+    () => format(subMonths(new Date(), 1), "yyyy-MM-dd"),
     []
   );
-  const defaultEndDate = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const defaultEndDate = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
   const [activeTab, setActiveTab] = useState("all");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(
+    () => desktop && typeof window !== "undefined" && window.location.hash === "#/transactions?new=1"
+  );
+  useEffect(() => {
+    if (desktop && window.location.hash === "#/transactions?new=1") {
+      window.history.replaceState(null, "", "#/transactions");
+      window.dispatchEvent(new Event("hashchange"));
+    }
+  }, []);
   const [editingTxn, setEditingTxn] = useState<Transaction | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [importPreview, setImportPreview] = useState<ImportPreviewResponse | null>(null);
@@ -275,7 +286,7 @@ function LegacyTransactionsPage() {
     amount: "",
     type: "expense" as "income" | "expense",
     category: "",
-    date: new Date().toISOString().split("T")[0],
+    date: format(new Date(), "yyyy-MM-dd"),
     description: "",
     is_recurring: false,
     recurring_interval: "",
@@ -288,16 +299,9 @@ function LegacyTransactionsPage() {
   const [form, setForm] = useState(defaultForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Pagination — server returns at most `pageSize + 1` rows so we can
-  // detect whether there's another page without a separate count query.
-  // `pageSize` grows by PAGE_STEP each time the user clicks "Load more".
+  // One extra row determines whether to show Load more. Keep each request
+  // below the API limit even for large imports or long date ranges.
   const PAGE_STEP = 50;
-  const [pageSize, setPageSize] = useState(PAGE_STEP);
-
-  // Memoize so the queryKey doesn't change identity on every keystroke
-  // in an unrelated input. Previously React Query saw a fresh
-  // `queryParams` object on each render and treated every paint as a
-  // new query, blowing through the cache.
   const queryParams = useMemo(() => {
     const out: Record<string, string> = {};
     if (filters.type) out.type = filters.type;
@@ -305,26 +309,25 @@ function LegacyTransactionsPage() {
     if (filters.start_date) out.start_date = filters.start_date;
     if (filters.end_date) out.end_date = filters.end_date;
     if (debouncedSearch) out.q = debouncedSearch;
-    out.limit = String(pageSize + 1);
-    out.offset = "0";
+    if (recurringOnly) out.recurring_only = "true";
     return out;
-  }, [filters.type, filters.category, filters.start_date, filters.end_date, debouncedSearch, pageSize]);
+  }, [filters, debouncedSearch, recurringOnly]);
 
-  // Reset visible page back to one chunk whenever filters change.
-  useEffect(() => {
-    setPageSize(PAGE_STEP);
-  }, [filters.type, filters.category, filters.start_date, filters.end_date, debouncedSearch]);
-
-  const { data: rawTransactions, isLoading } = useQuery<Transaction[]>({
-    queryKey: ["transactions", queryParams],
-    queryFn: () => transactionsAPI.list(queryParams) as Promise<Transaction[]>,
+  const {
+    data: pages, isLoading, isError, refetch, fetchNextPage,
+    hasNextPage: hasMore, isFetchingNextPage, isFetchNextPageError,
+  } = useInfiniteQuery({
+    queryKey: ["transactions", "pages", queryParams],
+    queryFn: ({ pageParam }) => transactionsAPI.list({
+      ...queryParams, offset: String(pageParam), limit: String(PAGE_STEP + 1),
+    }),
+    initialPageParam: 0,
+    getNextPageParam: (page, _pages, offset) =>
+      page.length > PAGE_STEP ? offset + PAGE_STEP : undefined,
   });
-  const hasMore = (rawTransactions?.length ?? 0) > pageSize;
-  const transactions = rawTransactions?.slice(0, pageSize);
-  const visibleTransactions = useMemo(() => {
-    if (!transactions) return transactions;
-    return recurringOnly ? transactions.filter((tx) => tx.is_recurring) : transactions;
-  }, [transactions, recurringOnly]);
+  const transactions = useMemo(
+    () => pages?.pages.flatMap(page => page.slice(0, PAGE_STEP)), [pages],
+  );
 
   const { data: summary } = useQuery<TransactionSummary>({
     queryKey: ["transaction-summary", filters.start_date, filters.end_date],
@@ -598,12 +601,17 @@ function LegacyTransactionsPage() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (desktop && file.size >= 1024 * 1024) {
+      toast.error("CSV is too large", "Use a file smaller than 1 MiB and at most 2,000 rows.");
+      e.target.value = "";
+      return;
+    }
     try {
       const preview = (await transactionsAPI.importPreview(file)) as ImportPreviewResponse;
       setImportPreview(preview);
       setShowImport(true);
-    } catch {
-      toast.error("Failed to parse CSV file");
+    } catch (error) {
+      toast.error("Failed to parse CSV file", error instanceof APIError ? error.detail : undefined);
     }
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -648,7 +656,7 @@ function LegacyTransactionsPage() {
         <PageHeader
           eyebrow="Ledger"
           title="Transactions"
-          subtitle="Track unassigned income and expenses, recurring schedules, and CSV imports."
+          subtitle={desktop ? "Record income and expenses, schedule recurring entries or import a CSV." : "Track unassigned income and expenses, recurring schedules, and CSV imports."}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -680,8 +688,8 @@ function LegacyTransactionsPage() {
         />
       </motion.div>
 
-      {/* Ledger-cutover notice banner */}
-      <motion.div variants={staggerItem}>
+      {/* The offline ledger has no account cutover or online review flow. */}
+      {!desktop && <motion.div variants={staggerItem}>
         <div className="rounded-2xl border border-border bg-card/80 px-5 py-3.5 text-sm text-muted-foreground flex items-start sm:items-center gap-3 shadow-sm">
           <Info size={16} className="text-primary shrink-0 mt-0.5 sm:mt-0" />
           <p className="leading-relaxed">
@@ -702,7 +710,7 @@ function LegacyTransactionsPage() {
             .
           </p>
         </div>
-      </motion.div>
+      </motion.div>}
 
       {/* Tabs */}
       <motion.div variants={staggerItem}>
@@ -861,9 +869,9 @@ function LegacyTransactionsPage() {
               <Card className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
                 <CardHeader className="px-6 py-5 border-b border-border/60 flex flex-row items-center justify-between space-y-0">
                   <h2 className="text-base font-semibold text-foreground">Recent Transactions</h2>
-                  {visibleTransactions && (
+                  {transactions && (
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {visibleTransactions.length}
+                      {transactions.length}
                       {hasMore ? "+" : ""} shown
                     </span>
                   )}
@@ -874,7 +882,11 @@ function LegacyTransactionsPage() {
                       <Skeleton key={i} height={48} className="rounded-xl" />
                     ))}
                   </div>
-                ) : visibleTransactions && visibleTransactions.length > 0 ? (
+                ) : isError && !pages ? (
+                  <div role="alert" className="p-5 text-sm">
+                    Couldn’t load transactions. <button className="underline" onClick={() => void refetch()}>Retry</button>
+                  </div>
+                ) : transactions && transactions.length > 0 ? (
                   <>
                     <div className="hidden sm:block overflow-x-auto">
                       <table className="w-full">
@@ -904,7 +916,7 @@ function LegacyTransactionsPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {visibleTransactions.map((tx) => (
+                          {transactions.map((tx) => (
                             <TransactionRow
                               key={tx.id}
                               tx={tx}
@@ -917,7 +929,7 @@ function LegacyTransactionsPage() {
                     </div>
                     {/* Mobile cards */}
                     <div className="sm:hidden divide-y divide-border/60">
-                      {visibleTransactions.map((tx) => {
+                      {transactions.map((tx) => {
                         const isIncome = tx.type === "income";
                         const label = tx.description || tx.category;
                         return (
@@ -1011,22 +1023,18 @@ function LegacyTransactionsPage() {
                     </div>
                     <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-t border-border/60 text-xs">
                       <span className="text-muted-foreground tabular-nums">
-                        Showing {visibleTransactions.length}
+                        Showing {transactions.length}
                         {hasMore ? "+" : ""} transaction
-                        {visibleTransactions.length === 1 ? "" : "s"}
-                        {recurringOnly &&
-                        transactions &&
-                        visibleTransactions.length !== transactions.length
-                          ? ` (filtered from ${transactions.length} loaded)`
-                          : ""}
+                        {transactions.length === 1 ? "" : "s"}
                       </span>
                       {hasMore && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => setPageSize((p) => p + PAGE_STEP)}
+                          onClick={() => void fetchNextPage()}
+                          loading={isFetchingNextPage}
                         >
-                          Load {PAGE_STEP} more
+                          {isFetchNextPageError ? "Retry loading more" : "Load " + PAGE_STEP + " more"}
                         </Button>
                       )}
                     </div>
@@ -1418,6 +1426,9 @@ function LegacyTransactionsPage() {
                 Found <strong>{importPreview.valid_rows}</strong> valid rows out of{" "}
                 {importPreview.total_rows} total rows.
               </p>
+              {desktop && <p className="text-sm text-muted-foreground">
+                Review every entry. Importing the same file again creates duplicate transactions.
+              </p>}
               <div className="max-h-[300px] overflow-auto rounded-xl border border-border">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-card border-b border-border">
@@ -1440,7 +1451,7 @@ function LegacyTransactionsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
-                    {importPreview.rows.slice(0, 20).map((row, i) => (
+                    {(desktop ? importPreview.rows : importPreview.rows.slice(0, 20)).map((row, i) => (
                       <tr key={i} className="hover:bg-muted/30">
                         <td className="py-2 px-3 tabular-nums whitespace-nowrap">{row.date}</td>
                         <td className="py-2 px-3 text-muted-foreground">
@@ -1460,7 +1471,7 @@ function LegacyTransactionsPage() {
                   </tbody>
                 </table>
               </div>
-              {importPreview.rows.length > 20 && (
+              {!desktop && importPreview.rows.length > 20 && (
                 <p className="text-xs text-muted-foreground tabular-nums">
                   Showing first 20 of {importPreview.rows.length} rows...
                 </p>
@@ -1482,7 +1493,7 @@ function LegacyTransactionsPage() {
             loading={importMutation.isPending}
             onClick={() => importPreview && importMutation.mutate(importPreview.rows)}
           >
-            Import {importPreview?.valid_rows ?? 0} Transactions
+            Import {importPreview?.valid_rows ?? 0} {importPreview?.valid_rows === 1 ? "Transaction" : "Transactions"}
           </Button>
         </ModalFooter>
       </Modal>

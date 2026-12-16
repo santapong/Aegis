@@ -1,5 +1,7 @@
 "use client";
 
+import { desktop } from "@/lib/desktop";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -284,7 +286,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                 Refresh
               </Button>
             )}
-            <Button
+            {!desktop && <Button
               size="sm"
               className="rounded-xl"
               onClick={toggleAIPanel}
@@ -292,7 +294,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
               icon={<Bot size={14} />}
             >
               AI Advisor
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -356,7 +358,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!initialSlug && activeSlug && (
+          {!desktop && !initialSlug && activeSlug && (
             <Link
               href={`/views/${encodeURIComponent(activeSlug)}`}
               className="inline-flex items-center gap-1.5 rounded-xl border px-3 h-8 text-xs font-sans font-medium transition-colors hover:bg-[var(--pane)]"
@@ -389,14 +391,14 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
           >
             Edit YAML
           </Button>
-          <Button
+          {!desktop && <Button
             size="sm"
             className="rounded-xl"
             onClick={() => setAiModalOpen(true)}
             icon={<Sparkles size={13} />}
           >
             Build with AI
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -413,7 +415,7 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
             <EmptyState
               icon={LayoutGrid}
               title="Create your first money view"
-              description="Apply a curated preset, build one from plain English with AI, or write a YAML configuration."
+              description={desktop ? "Apply a preset or write a YAML configuration." : "Apply a curated preset, build one from plain English with AI, or write a YAML configuration."}
               action={
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button
@@ -434,14 +436,14 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
                   >
                     Create YAML
                   </Button>
-                  <Button
+                  {!desktop && <Button
                     size="sm"
                     className="rounded-xl"
                     onClick={() => setAiModalOpen(true)}
                     icon={<Sparkles size={14} />}
                   >
                     Build with AI
-                  </Button>
+                  </Button>}
                 </div>
               }
             />
@@ -476,11 +478,11 @@ export function MoneyViewWorkspace({ initialSlug }: { initialSlug?: string }) {
         onDeleted={handleViewDeleted}
       />
 
-      <AIViewBuilderModal
+      {!desktop && <AIViewBuilderModal
         open={aiModalOpen}
         onClose={() => setAiModalOpen(false)}
         onCreated={handleViewCreated}
-      />
+      />}
     </div>
   );
 }
