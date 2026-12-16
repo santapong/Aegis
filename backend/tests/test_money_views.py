@@ -1106,3 +1106,26 @@ def test_views_auth_and_edge_cases(client):
         == 422
     )
 
+
+def test_preset_copy_keeps_the_default_when_a_slug_is_taken(client):
+    headers, _ = _register(client)
+    assert client.get("/api/views", headers=headers).status_code == 200
+    overview = client.get("/api/views/overview", headers=headers).json()
+    assert overview["is_default"]
+
+    # Use the same query-string contract as the preset picker.
+    copy = client.post(
+        "/api/views/presets/overview?slug=overview-2&set_default=false",
+        headers=headers,
+    )
+    assert copy.status_code == 200
+    assert copy.json()["id"] != overview["id"]
+    assert not copy.json()["is_default"]
+
+    conflict = client.post(
+        "/api/views/presets/buckets_50_30_20?slug=overview-2&set_default=true",
+        headers=headers,
+    )
+    assert conflict.status_code == 409
+    assert client.get("/api/views/overview", headers=headers).json() == overview
+    assert client.get("/api/views/overview-2", headers=headers).json() == copy.json()

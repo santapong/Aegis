@@ -56,7 +56,7 @@ Registered in `backend/app/mcp/tools/__init__.py` (33 tools, 1:1 tool/handler pa
 
 ## 6. Verification Receipts (2026-12-08)
 
-Because `/media/santapong/DATA` is mounted `noexec` (blocking native `.so` / `.node` shared object loads in place), backend checks ran with Python `3.11.18` using `.venv` site-packages staged temporarily in `/tmp`, and frontend checks ran with Node `v24.22.3` in a temporary `/tmp` workspace:
+Because the source volume was mounted `noexec` (blocking native `.so` / `.node` shared object loads in place), backend checks ran with Python `3.11.18` using `.venv` site-packages staged temporarily in `/tmp`, and frontend checks ran with Node `v24.22.3` in a temporary `/tmp` workspace:
 - **Alembic reversibility** (`sqlite:////tmp/aegis-mig-test.db`): `upgrade head` → `c20261208001` → `downgrade -1` → `a1022lf00001` → `upgrade head` → `c20261208001` passed.
 - **Targeted pytest suite** (`test_openai_provider`, `test_money_views`, `test_mcp_v2`, `test_ai_model_picker`, `test_ai_usage`, `test_secrets`, `test_preferences`, `test_mcp_tools`, `test_mcp_session`, `test_smoke`): **100 passed**.
 - **Full pytest suite**: **295 passed**, 24 skipped (PostgreSQL-specific tests skipped without local Postgres), 1 pre-existing failure (`test_line_onboarding_tools.py::test_setup_qr_survives_twenty_hours_then_link_is_persistent` due to `qrcode` missing from the Oct 2 `.venv`).
