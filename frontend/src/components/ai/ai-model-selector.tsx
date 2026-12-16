@@ -458,6 +458,7 @@ export function AIModelSelector({
                   meta.baseUrlPlaceholder ?? "https://your-endpoint/v1"
                 }
                 error={baseUrlError ?? undefined}
+                helperText="Only configured servers and approved keyless endpoints are available."
                 className={cn(
                   "rounded-xl bg-[var(--pane)]",
                   compact && "h-8 text-xs px-3",

@@ -7,6 +7,7 @@ from functools import lru_cache
 from typing import TypedDict
 
 import anthropic
+import httpx
 from fastapi import HTTPException
 from loguru import logger
 from openai import OpenAI
@@ -29,6 +30,7 @@ from ..models.user_secret import (
     UserSecret,
 )
 from ..schemas.money_view import MoneyViewConfig
+from .ai_endpoints import CUSTOMIZABLE, default_endpoint, select_endpoint
 from .finance_reads import cutover_active, financial_today, report
 from .secrets import decrypt
 
@@ -53,12 +55,17 @@ _SECRET_PATTERN = re.compile(
 
 @lru_cache(maxsize=4)
 def _cached_anthropic_client(api_key: str, timeout: float) -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=api_key, timeout=timeout)
+    return anthropic.Anthropic(
+        api_key=api_key, timeout=timeout, http_client=httpx.Client(follow_redirects=False)
+    )
 
 
 @lru_cache(maxsize=16)
 def _cached_openai_client(api_key: str, base_url: str, timeout: float) -> OpenAI:
-    return OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+    return OpenAI(
+        api_key=api_key, base_url=base_url, timeout=timeout,
+        http_client=httpx.Client(follow_redirects=False),
+    )
 
 
 # Tool definitions — JSON Schema is identical across Anthropic and OpenAI.
@@ -357,19 +364,7 @@ def _env_api_key_for(provider: str, settings=None) -> str | None:
 
 
 def _default_base_url_for(provider: str, settings=None) -> str | None:
-    s = settings or get_settings()
-    if provider == "anthropic":
-        return None
-    raw = {
-        "openai": s.openai_base_url,
-        "gemini": s.gemini_base_url,
-        "openrouter": s.openrouter_base_url,
-        "groq": s.groq_base_url,
-        "typhoon": s.typhoon_base_url,
-        "ollama": s.ollama_base_url,
-        "custom": s.custom_ai_base_url,
-    }.get(provider, "")
-    return _clean_opt(raw)
+    return default_endpoint(provider, settings)
 
 
 def configured_provider_and_model(
@@ -438,11 +433,14 @@ def _lookup_stored_secret(
     if db is None or not user_id:
         return None
     provider_key_name = PROVIDER_SECRET_KEYS.get(provider)
-    key_names = (
-        [provider_key_name, SECRET_AI_PROVIDER_KEY]
-        if provider_key_name
-        else [SECRET_AI_PROVIDER_KEY]
-    )
+    key_names = [provider_key_name] if provider_key_name else []
+    # A generic legacy key is never an endpoint-specific credential.
+    if provider not in CUSTOMIZABLE:
+        preferred, _ = _lookup_user_preferences(db, user_id)
+        if provider == (preferred or get_settings().ai_provider):
+            key_names.append(SECRET_AI_PROVIDER_KEY)
+    if not key_names:
+        return None
     try:
         rows = (
             db.query(UserSecret.key_name, UserSecret.encrypted_value)
@@ -487,16 +485,18 @@ def resolve_user_ai_runtime(
     same_as_pref = clean_provider is None or clean_provider == pref_provider
 
     model = clean_model or (pref_model if same_as_pref else None) or default_model
-    if clean_base_url is not None:
-        base_url = clean_base_url
-    elif provider in ("ollama", "custom") and same_as_pref and pref_base_url:
-        base_url = pref_base_url
-    else:
-        base_url = _default_base_url_for(provider, settings)
-
-    api_key = _lookup_stored_secret(db, user_id, provider) or _env_api_key_for(
-        provider, settings
-    )
+    requested = clean_base_url
+    if requested is None and provider in CUSTOMIZABLE and same_as_pref:
+        requested = pref_base_url
+    try:
+        base_url, keyed = select_endpoint(provider, requested)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    api_key = None
+    if keyed:
+        api_key = _lookup_stored_secret(db, user_id, provider) or _env_api_key_for(
+            provider, settings
+        )
     return provider, model, api_key, base_url
 
 
@@ -633,6 +633,10 @@ def list_provider_models(
     settings = get_settings()
     eff_provider = (provider or settings.ai_provider).strip().lower()
     timeout_s = 10.0  # a dropdown must not hang the settings page
+    base_url, keyed = select_endpoint(eff_provider, base_url)
+    if not keyed:
+        # Use an explicit empty value to disable the environment fallback below.
+        api_key = ""
 
     if eff_provider == "anthropic":
         key = api_key if api_key is not None else settings.anthropic_api_key

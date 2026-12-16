@@ -23,6 +23,7 @@ from ...schemas.money_view import MoneyViewConfig
 from ...schemas.plan import PlanCreate
 from ...schemas.savings_goal import SavingsGoalCreate
 from ...schemas.user_preferences import UserPreferencesUpdate
+from ...services.ai_endpoints import validate_preference_change
 from ...services.view_engine import parse_view_config_text
 from ..schemas import pydantic_to_mcp_schema
 from ..session import resolve_user_id, session_scope
@@ -108,6 +109,7 @@ def _apply_preferences(
         prefs = UserPreferences(user_id=user_id)
         db.add(prefs)
 
+    validate_preference_change(updates, prefs.ai_provider)
     for key, val in updates.items():
         if key == "ai_provider" and not hasattr(UserPreferences, "ai_provider"):
             continue
@@ -235,6 +237,10 @@ async def bulk_setup_workspace(args: dict[str, Any]) -> str:
     user_id = resolve_user_id()
 
     if dry_run:
+        if prefs_updates and prefs_updates.get("ai_base_url"):
+            with session_scope() as db:
+                prior = db.query(UserPreferences.ai_provider).filter_by(user_id=user_id).scalar()
+                validate_preference_change(prefs_updates, prior)
         return json.dumps(
             {
                 "dry_run": True,

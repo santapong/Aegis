@@ -126,6 +126,9 @@ class Settings(BaseSettings):
     custom_ai_api_key: str = ""
     custom_ai_base_url: str = ""
     custom_ai_model: str = "gpt-4.1-mini"
+    # Optional exact, operator-approved alternatives for Ollama and Custom.
+    # Neither deployment keys nor stored user keys are sent to these URLs.
+    ai_keyless_endpoints: dict[str, list[str]] = Field(default_factory=dict)
 
     # Market data — see backend/app/services/market/. Finnhub is the
     # primary symbol-search provider (US equities + crypto, 60 req/min

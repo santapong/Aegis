@@ -51,7 +51,12 @@ from .conftest import _register
 
 
 @pytest.fixture(autouse=True)
-def _clean_ai_caches():
+def _clean_ai_caches(monkeypatch):
+    # These in-process fixtures emulate specific operator-approved test servers.
+    monkeypatch.setattr(get_settings(), "ai_keyless_endpoints", {
+        "ollama": ["http://127.0.0.1:11434/v1"],
+        "custom": ["http://localhost:1234/v1", "http://localhost:8000/v1"],
+    })
     get_cache().delete_prefix("ai:models:")
     _cached_openai_client.cache_clear()
     _cached_anthropic_client.cache_clear()

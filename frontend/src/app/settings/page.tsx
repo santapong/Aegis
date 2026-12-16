@@ -396,7 +396,7 @@ export default function SettingsPage() {
         trimmed ? "Endpoint base URL saved" : "Endpoint base URL cleared"
       );
     } catch {
-      toast.error("Could not save the endpoint base URL");
+      toast.error("Could not save the endpoint. Check the server’s approved URLs.");
     } finally {
       setBaseUrlSaving(false);
     }
@@ -914,8 +914,8 @@ export default function SettingsPage() {
                         error={baseUrlError ?? undefined}
                         helperText={
                           selectedProvider === "ollama"
-                            ? "Leave empty to use the server's default Ollama URL, or enter your local/LAN host (e.g. http://localhost:11434/v1)."
-                            : "Enter the base URL of your OpenAI-compatible server (must start with http:// or https://)."
+                            ? "Leave empty for the configured Ollama server, or use an approved keyless endpoint."
+                            : "Enter the configured server URL or an approved keyless endpoint. Saved keys stay with the configured server."
                         }
                         disabled={baseUrlSaving}
                       />

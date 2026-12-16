@@ -16,6 +16,7 @@ from ..models.user_secret import (
     UserSecret,
 )
 from ..schemas.money_view import CapabilitiesResponse
+from ..services.ai_endpoints import CUSTOMIZABLE, select_endpoint
 from ..services.secrets import decrypt
 
 router = APIRouter(prefix="/api/capabilities", tags=["capabilities"])
@@ -79,12 +80,12 @@ def get_capabilities(
         or (effective_provider == "openai" and has_generic_ai_secret)
     )
 
-    if effective_provider == "ollama":
-        ai_configured = True
-    elif effective_provider == "custom":
-        ai_configured = bool(
-            (str(pref_base_url or "") or str(settings.custom_ai_base_url or "")).strip()
-        )
+    if effective_provider in CUSTOMIZABLE:
+        try:
+            endpoint, _ = select_endpoint(effective_provider, pref_base_url)
+            ai_configured = bool(endpoint)
+        except ValueError:
+            ai_configured = False
     else:
         ai_configured = bool(
             _env_key_configured(settings, effective_provider)

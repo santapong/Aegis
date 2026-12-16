@@ -192,7 +192,10 @@ def test_switching_ai_provider_clears_stale_model_and_empty_string_normalizes(cl
     assert r.json()["ai_model"] is None
 
 
-def test_preferences_ai_base_url_and_new_providers(client):
+def test_preferences_ai_base_url_and_new_providers(client, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "custom_ai_base_url", "https://gateway.example.com/v1")
     headers, _ = _register(client, email="prefs7@example.com", username="prefs7")
 
     for provider in ("gemini", "openrouter", "ollama", "custom"):

@@ -45,7 +45,6 @@ from ..services.ai_engine import (
     _redact,
     configured_provider_and_model,
     list_provider_models,
-    resolve_user_ai_config,
     resolve_user_ai_runtime,
     usable_models,
 )
@@ -267,10 +266,10 @@ def ai_usage(
     # Reuses the same cached catalog the picker renders from; a failure here
     # only costs price *precision*, so it degrades to the static table rather
     # than failing the endpoint.
-    eff_provider, _, resolved_key = resolve_user_ai_config(db, current_user.id)
+    eff_provider, _, resolved_key, resolved_url = resolve_user_ai_runtime(db, current_user.id)
     live_prices: dict[str, tuple[float, float]] = {}
     try:
-        for m in _fetch_user_models_catalog(eff_provider, resolved_key):
+        for m in _fetch_user_models_catalog(eff_provider, resolved_key, resolved_url):
             if m["prompt_price"] is not None and m["completion_price"] is not None:
                 live_prices[m["id"]] = (m["prompt_price"], m["completion_price"])
     except Exception as e:  # pragma: no cover - defensive
