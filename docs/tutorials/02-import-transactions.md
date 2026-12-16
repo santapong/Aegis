@@ -1,95 +1,61 @@
-# 2 · Importing a year of transactions from your bank
+# Import transactions from a CSV
 
-The fastest way to give Aegis a useful dataset is to import a CSV export from your bank or card issuer. Aegis auto-detects the column layout — you don't have to reformat anything.
+**Keep the original statement.** Make a backup first and work on a copy.
+These instructions cover the personal transaction list. Cash planning and
+[tracked statement reconciliation](../line-money-workflow.md) use different
+flows. Importing the same range twice can duplicate records.
 
-![2 · Importing a year of transactions from your bank](../diagrams/tutorials-02-import-transactions-2-importing-a-year-of-transactions-from-your-ban.svg)
+## Prepare a small sample
 
-<sub>Diagram source: [tutorials-02-import-transactions-2-importing-a-year-of-transactions-from-your-ban.mmd](../diagrams/src/tutorials-02-import-transactions-2-importing-a-year-of-transactions-from-your-ban.mmd)</sub>
+Use a UTF-8 file with one header row, calendar dates in `YYYY-MM-DD` format,
+plain decimal amounts and explicit income or expense types. In a disposable
+THB ledger the following sample should add two transactions, 1,000.00 income
+and 125.25 spending.
 
-## What works out of the box
+```csv
+date,type,amount,category,description,currency
+2026-12-01,income,1000.00,Work,Example payment,THB
+2026-12-02,expense,125.25,Food,Example lunch,THB
+```
 
-Aegis recognizes these column names (case-insensitive, whitespace-tolerant):
+Open **Transactions → Import CSV**, select the file and check the complete
+preview. Match the source count, dates, currency, categories and sign of
+each amount. Remove running balances and summary lines first. A bank credit
+can represent a refund or transfer. Review its meaning before treating it as income.
 
-| Field | Accepted column names |
-|---|---|
-| Date | `date`, `transaction date`, `trans date` |
-| Description | `description`, `memo`, `note`, `details`, `narrative` |
-| Amount | `amount`, `value`, `sum`, `total` |
-| Type | `type`, `transaction type`, `dr/cr` |
-| Category | `category`, `tag`, `label` |
+## Desktop import
 
-If the file has no single `amount` column, Aegis falls back to detecting **debit/withdrawal** and **credit/deposit** columns and combining them. This handles most US/EU bank exports out of the box (Chase, Capital One, HSBC, Revolut, Wise, Monzo).
+- Keep batches to at most **2,000 rows** and below **1 MiB** including
+  upload overhead. Split large files into non-overlapping date ranges.
+- Use `date` and `amount` or use `date` with separate `debit` and `credit`
+  columns. With debit/credit, put one positive amount in exactly one column.
+- Include `type` for an unsigned amount. Without it a positive amount is
+  income and a negative amount is an expense. Use at most two decimal places.
+- If a `currency` column is supplied, every entry must match the vault.
+  No conversion is performed. Use a consistent category for budget matching.
+- An invalid row blocks the batch. Correct the source file and preview again.
+  In a test profile, change one date to `2026-02-30` and verify nothing was added.
 
-If a row has neither `amount` nor a debit/credit pair, it's silently skipped — see the *Troubleshooting* section below.
+## Web import
 
-## 1 · Get the CSV from your bank
+The web preview accepts common aliases such as `transaction date`, `memo`
+and `value`. The route has a **5 MiB** file limit. An upstream request limit
+can be smaller. A missing date can be filled with today's date, so always
+provide an explicit date. Normalize amounts and currency before upload.
+Do not rely on a currency column to convert or validate web amounts.
 
-The standard route in most US banks:
+The web preview can omit unparseable rows. Compare **valid rows** to the
+source count before confirming. Check the reported imported and skipped
+counts and any row errors after confirmation. Reconcile the saved records
+before retrying a partial result. Do not resubmit the whole file blindly.
+After ledger cutover the legacy confirmation route refuses new writes.
+Use the account-aware review and matching workflow instead.
 
-1. Log into online banking → **Activity** or **Statements**.
-2. Choose **Export** → **CSV** → date range (Aegis caps imports at 5 MB, which is roughly 30 000 rows; if you need more, do it in batches).
-3. Save the file somewhere you can find it.
+## Verify and recover
 
-European banks: same flow, often called **Download** or **Export account history**. Revolut and Wise let you pick a date range with a granular picker.
-
-If your bank only offers OFX, QIF, or PDF: open the file in a spreadsheet app (LibreOffice opens OFX directly) and re-export as CSV.
-
-## 2 · Preview the import
-
-In Aegis, go to **Transactions** (`⌘2`) and click **Import CSV**.
-
-1. **Select the file**. Aegis enforces a 5 MB cap and rejects non-CSV mimetypes immediately.
-2. The preview shows what Aegis *thinks* every row will become: parsed date, description, amount, type, category. **It does not save anything yet.**
-3. Scan the first 10–20 rows. Common things to check:
-   - Date format parsed correctly? US `MM/DD/YYYY` and ISO `YYYY-MM-DD` work; some European formats need a one-column edit in your spreadsheet first.
-   - Amounts have the right sign? Banks that put refunds in a separate "credit" column may show every transaction as an *expense* if Aegis only saw the `amount` column. Re-export with the type indicator if so.
-   - Categories make sense? Most banks send `Uncategorized` or a generic merchant code. You'll probably want to bulk-recategorize after import — easier in Aegis than reformatting the CSV.
-
-## 3 · Confirm the import
-
-When the preview looks right, click **Import N rows**. The backend writes them in a single transaction; nothing is partially saved.
-
-After the import:
-
-- The dashboard's charts refresh.
-- The transaction table is paginated 50 rows at a time. Click **Load 50 more** to walk through the rest.
-- The category list in **Budgets** picks up any new categories — you can immediately create budgets against them.
-
-## 4 · Clean up imported categories
-
-After a real import, expect a long tail of one-off merchant categories. Two strategies:
-
-1. **Bulk recategorize**: filter transactions by description (the **search** in `⌘K` or the search input on the table page), select all → edit → set a sensible category like `groceries`. Repeat for the top 5 vendors and you've covered ~60 % of the rows.
-2. **Tag rather than categorize**: keep the bank's category, add a tag for the way *you* think about that spending. Tags don't conflict with category-based budgets and let you slice spending two ways.
-
-## Troubleshooting
-
-**"Failed to parse CSV file"**
-
-The file isn't valid CSV. Open it in a spreadsheet app and save it again as CSV (UTF-8, comma-separated). Common culprits: an HTML preamble from a bank that disguises an XLS as a CSV, BOM markers on Windows exports.
-
-**"File too large. Maximum size is 5MB"**
-
-Split the file by date range and import in chunks. Most banks let you re-export with a narrower window.
-
-**Rows silently missing from the preview**
-
-Aegis skips rows that can't be parsed into `amount + type`. Most common causes:
-
-- The bank used non-standard column names not in the table above. Rename the column in your spreadsheet (`Cantidad` → `Amount`).
-- The row has both `debit` and `credit` blank (running balances, summary rows). Delete those rows.
-- A non-numeric amount like `--` or `pending`. Filter out pending transactions before exporting.
-
-**Duplicates after re-importing**
-
-Aegis does not currently dedupe on import. If you import the same range twice, you get two copies. Workaround: filter by date in the transactions table, sort by created_at, and bulk-delete the older copies. Server-side dedupe by `(date, amount, description)` hash is on the roadmap.
-
-## What import does NOT do
-
-- **No fee splitting** — a `$50 dinner` becomes a `$50 expense`, not split among multiple people. Use tags or a follow-up adjustment transaction if you owe a refund.
-- **No FX rate lookup** — multi-currency rows are imported in whatever currency the CSV says. Aegis assumes one default currency per user; transactions in another currency display with their own symbol but aren't FX-converted into your default.
-- **No bank reconciliation** — there's no "match this CSV to last month's import" feature. The import is one-shot.
-
-## Going further
-
-When you've imported a few months of history, the **AI assistant** (tutorial 3) becomes useful: ask it "show me my five biggest one-off expenses last quarter" or "which categories grew most year-over-year". The AI's view of your data is exactly the data you've imported, so the more complete the history, the better the answers.
+Select December 2026 for the worked example. With only the two sample
+entries, the net change should be **874.75**. Sort by date, inspect the
+first and last entry and compare totals to the statement. If a retry
+would duplicate data, stop and compare the backup with the current file.
+A desktop restore replaces the entire vault. Preserve any newer entries
+before choosing a [recovery point](../../desktop/README.md#back-up-restore-or-remove).

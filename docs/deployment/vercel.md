@@ -1,18 +1,20 @@
 # Deploy: Vercel (recommended)
 
-The default Aegis deployment. **Both** the Next.js frontend AND the FastAPI backend run on Vercel via `experimentalServices` multi-service mode, with Neon for Postgres. Same-origin from the browser's POV; one platform, one bill, ~$0 on Hobby.
+This is a web deployment. [Aegis Desktop](../../desktop/README.md) runs
+offline and needs no Vercel configuration. The root [service map](../../vercel.json)
+routes Next.js and FastAPI in one project, with an external PostgreSQL
+database. Review [the workflow](vercel-deploy-workflow.md) before deploying.
 
 ![Deploy: Vercel (recommended)](../diagrams/deployment-vercel-deploy-vercel-recommended.svg)
 
 <sub>Diagram source: [deployment-vercel-deploy-vercel-recommended.mmd](../diagrams/src/deployment-vercel-deploy-vercel-recommended.mmd)</sub>
 
-The root [`vercel.json`](../../vercel.json) is already wired for this topology — `vercel deploy` from the repo root Just Works.
 
-> **Need PDF export, the background worker queue, or AI calls > 10 s on Hobby?** See [`vercel-render.md`](./vercel-render.md) for the full-features alternative (Vercel frontend + Render backend). The trade-off is a $7/mo Render service.
+> For native PDF support or a persistent worker, review the [split-backend option](vercel-render.md).
 
 ## Hard limitations of this path
 
-`experimentalServices` runs the backend on Vercel's serverless Python runtime. Three Aegis features don't work on that platform:
+The serverless backend has different runtime constraints from the desktop and container builds.
 
 ![Hard limitations of this path](../diagrams/deployment-vercel-hard-limitations-of-this-path.svg)
 
@@ -22,11 +24,11 @@ The root [`vercel.json`](../../vercel.json) is already wired for this topology �
 |---|---|---|
 | **PDF export** (`/api/reports/export.pdf`) | WeasyPrint needs Cairo + Pango + GDK-Pixbuf shared libs not in Vercel's runtime | Endpoint returns 503 cleanly with a JSON error |
 | **Background worker queue** (`/api/jobs/*` + arq) | Vercel has no long-lived processes | Endpoints still mounted; calling `?background=true` falls back to inline rendering |
-| **AI calls > Hobby tier timeout** | Vercel Hobby: 10 s function timeout. Aegis AI clients wait up to 30 s. | `POST /api/ai/*` may 504 on Hobby. Pro tier (60 s) fits comfortably. |
+| **Long model requests** | A provider call can exceed the deployment time limit. | Check the configured duration and use an appropriate backend for the workload. |
 
-Everything else works: dashboard, transactions, plans, budgets, savings, payments (Stripe), Google sign-in, CSV exports, NDJSON exports, AI on Pro tier, cookie auth, cache (in-memory), rate limiter (in-memory).
+Check every enabled feature in the intended environment. A successful preview does not verify an existing database, payment gateway or model connection.
 
-If any of the three above is essential, **use [vercel-render.md](./vercel-render.md) instead**. Render's $7 Starter runs the full backend including PDF + worker.
+For an alternative with a container backend, see [Vercel and Render](vercel-render.md).
 
 ## Step 1 — Provision Postgres (Neon)
 
@@ -55,7 +57,8 @@ Same as [vercel-render.md Step 1](./vercel-render.md#step-1--provision-postgres-
    Optional add-ons (set if you want them):
 
    ```
-   ANTHROPIC_API_KEY=...                   # AI assistant (Pro tier recommended)
+   AI_PROVIDER=anthropic                  # Optional example
+   ANTHROPIC_API_KEY=...                   # Configure only for that provider
    STRIPE_SECRET_KEY=sk_test_...           # Stripe checkout
    STRIPE_PUBLISHABLE_KEY=pk_test_...
    STRIPE_WEBHOOK_SECRET=whsec_...
@@ -63,7 +66,7 @@ Same as [vercel-render.md Step 1](./vercel-render.md#step-1--provision-postgres-
    NEXT_PUBLIC_GOOGLE_CLIENT_ID=...        # Same value (FRONTEND side, build-time)
    ```
 
-   Do **not** set `BACKEND_INTERNAL_URL`. Leaving it unset tells `next.config.ts` to skip the `/api/*` rewrite — Vercel's experimentalServices routing takes over.
+   Do **not** set `BACKEND_INTERNAL_URL`. Leaving it unset tells `next.config.ts` to skip the `/api/*` rewrite — Vercel service routing takes over.
 
 5. Complete the database checks below before starting a production build.
 
@@ -100,7 +103,7 @@ owner’s behalf.
 ```sh
 # Health endpoint
 curl https://<your-app>.vercel.app/api/health
-# {"status":"ok","version":"1.0.0","db":"ok",...}
+# Check status and db are both "ok" and version matches the server build.
 
 # Frontend (HTML)
 curl https://<your-app>.vercel.app
@@ -118,12 +121,10 @@ These should NOT count as smoke-test failures — they're documented limitations
 
 ## Step 5 — Tier choice
 
-| Tier | When |
-|---|---|
-| **Hobby (free)** | Tests + private UAT. AI disabled or you're OK with timeouts. Function bundle size capped at 50 MB unzipped; Aegis backend fits since we excluded WeasyPrint + matplotlib + numpy. |
-| **Pro ($20/user/mo)** | First real production traffic. 60s function timeout (AI calls fit), 250 MB function size, no cold-start surcharge. |
-
-You can start on Hobby and upgrade once you need AI or hit the function-size cap.
+Compare your provider's current runtime limits, bundle size, pricing,
+region and supported workloads with measured requirements. Use the
+[container backend](vercel-render.md) for workloads requiring native
+dependencies or a separate worker.
 
 ## Step 6 — Custom domain
 
@@ -131,16 +132,15 @@ Same as [vercel-render.md Step 5](./vercel-render.md#step-5--custom-domain-optio
 
 ## What's different from `vercel-render.md`
 
-| Concern | vercel-render.md (Vercel + Render) | This recipe (experimentalServices) |
+| Concern | vercel-render.md (Vercel + Render) | This recipe (services) |
 |---|---|---|
 | **Where backend runs** | Render container | Vercel serverless Python |
 | **PDF export** | ✅ Works | ❌ Returns 503 |
 | **Background worker** | ✅ Works | ❌ Returns 503 |
-| **AI calls > 30 s** | ✅ Works | ❌ Times out on Hobby; works on Pro |
+| **Long-running calls** | Verify service and proxy deadlines | Verify function and upstream deadlines |
 | **Cookie auth** | Works (same-origin via rewrite) | Works (same-origin natively) |
-| **Cold start** | ~30 s on Render Free / instant on Starter | ~3-8 s Python cold start, every idle period |
+| **Cold start** | Depends on the container policy | Depends on the function and database |
 | **Migration step** | Auto (entrypoint runs alembic) | Read-only revision check, explicit target for upgrades |
-| **Monthly cost** | $7 (Render) + Neon | $0 (Vercel Hobby) — or $20/user (Pro) |
 | **Operational complexity** | 3 services (Vercel + Render + Neon) | 2 services (Vercel + Neon) |
 
 ## When to switch back
@@ -148,24 +148,23 @@ Same as [vercel-render.md Step 5](./vercel-render.md#step-5--custom-domain-optio
 If you find any of these biting in production, switch to `vercel-render.md`:
 - Users complain about cold starts
 - PDF export becomes user-facing essential
-- AI usage scales past Hobby tier limits
+- Representative AI calls exceed the configured request time limit
 - You need scheduled jobs / background processing
 
-The codebase supports both topologies — switching back is just changing `BACKEND_INTERNAL_URL` in the env, removing `vercel.json`, and spinning up the Render service.
+For a separate backend, prepare the new service, check the database connection and switch the API route only after verifying sign-in and an authorized test read.
 
 ## Troubleshooting
 
-**"Module 'app.main' not found" at deploy**
-Vercel can't find the FastAPI app. `backend/main.py` should be present (re-exports `app` from `app/main.py`); if it's missing, the experimentalServices Python runtime falls back to looking for `index.py` or fails. Check `backend/main.py` exists.
-
-**"Cannot find module 'asyncpg'" on `/api/export/*.ndjson`**
-`backend/requirements.txt` is missing `asyncpg`. Check the file — it should be in the list under the `sqlalchemy` line.
-
-**"413 Request Entity Too Large" on CSV import**
-Vercel's serverless functions cap request body at 4.5 MB on Hobby (default), or 100 MB on Pro. Aegis caps at 5 MB. Either upgrade to Pro or bump down the Aegis cap in `backend/app/config.py` (`max_request_body_bytes`).
-
-**Cookie shows `aegis_session` but `/api/auth/me` returns 401**
-The cookie was set on `<vercel-url>.vercel.app` but you're now hitting a custom domain. `AUTH_COOKIE_SAMESITE` is `lax` — should work cross-subdomain. Inspect the cookie's `Domain` attribute in devtools; if it's pinned to `.vercel.app`, you need to log out + back in after switching to the custom domain.
-
-**Build fails with "could not find weasyprint"**
-You're using `backend/pyproject.toml` instead of `backend/requirements.txt`. Vercel should prefer `requirements.txt` automatically, but if it doesn't, add a `vercel.json` build override or temporarily rename `pyproject.toml` to `pyproject.toml.docker` for the Vercel deploy.
+- If FastAPI cannot be imported, compare the backend root, entry point
+  and framework with [the service map](../../vercel.json).
+- If an export dependency is missing, compare the deployed Python
+  dependencies with the selected backend. Native PDF support and a
+  long-running queue can require a separate container.
+- A web CSV import can hit the upstream request limit before the route's
+  5 MiB limit. Use smaller batches and check the [CSV guidance](../tutorials/02-import-transactions.md).
+- For an authentication failure after a domain change, confirm that the
+  login and API use the expected origin and cookie scope. Sign in again on
+  the intended host. Do not paste cookies or credentials into reports.
+- For a failed preview, inspect the exact commit and service logs. A
+  refused schema upgrade is a separate production decision. Keep the
+  migration target unset on preview deployments.

@@ -1,117 +1,53 @@
-# 1 · Getting started in 10 minutes
+# Enter your first expense
 
-You've just spun up Aegis (locally with `docker compose up` or on a hosted environment). This walkthrough takes you from a fresh account to a usable dashboard.
+Use a disposable profile to follow the example. If you are starting your
+real ledger, substitute a purchase you actually made.
 
-![1 · Getting started in 10 minutes](../diagrams/tutorials-01-getting-started-1-getting-started-in-10-minutes.svg)
+## On Ubuntu
 
-<sub>Diagram source: [tutorials-01-getting-started-1-getting-started-in-10-minutes.mmd](../diagrams/src/tutorials-01-getting-started-1-getting-started-in-10-minutes.mmd)</sub>
+1. Install the [desktop package](../../desktop/README.md) and open **Aegis**
+   from Activities. No account registration is required.
+2. If a vault already exists, unlock it. If you expect records but see the
+   creation form, stop and check the Linux account and data location.
+3. On a new profile, choose the ledger currency. THB is preselected. Use
+   a unique passphrase of at least 12 characters and store it securely.
+4. On **Overview**, choose **Add transaction**. Enter an expense of 125.25
+   in Food, select today's date and save. Check the transaction list and
+   the month's spending.
+5. Choose **Back up** and save a new encrypted file. Press **Ctrl+L** to lock.
+   Reopen with the same passphrase and check the entry again.
 
-## 0 · Before you start
+## On the web
 
-You need:
+1. Open the web address supplied by your operator. The public demo uses
+   fictional records. Sign in or register to keep your own records.
+2. Open **Transactions**. For an ordinary personal ledger, add the expense,
+   category and date and save. Find it again by date or description.
+3. If the workspace uses tracked accounts, review the draft, select the
+   source account and confirm the saved version. Check the posted entry
+   before trying again. See [the tracked ledger workflow](../line-money-workflow.md).
 
-- The frontend URL (e.g. `http://localhost:3000` or your deployed domain).
-- The backend reachable at the same origin under `/api/*`, or at the URL you set in `NEXT_PUBLIC_API_URL`.
-- Five minutes of attention.
+## Check the result
 
-If you also want AI insights or Google sign-in, see the matching tutorials — those are optional.
+With no other entries this month, 1,000.00 of income and 125.25 of spending
+produce a net of **874.75**. The spending breakdown should include only
+125.25 even if both transactions use the same category. An opening balance
+and a transfer between your own accounts do not count as income.
 
-## 1 · Register your first account (1 minute)
+Add a Food budget for 500.00 that covers the purchase date. With that single
+limit and expense, 374.75 remains. If you see a different amount, compare
+the category, budget dates, trip selection and currency. A tracked budget
+may require currency confirmation first. See [money views](04-money-views.md)
+for filters and overlapping limits.
 
-Open the frontend in your browser. The unauthenticated landing page shows a marketing splash and two links: **Sign in** and **Create account**. Click **Create account**.
+Future bills belong in **Plans** or **Cash planning**. A scheduled payment
+does not prove money has moved. Record or confirm the actual payment once.
 
-Fields:
+## Next steps
 
-- **Email** — any format, but use a real address since password reset uses it (when that flow ships).
-- **Username** — 3–100 characters, lowercase letters / digits / `.`, `_`, `-`. Doesn't have to match your email prefix.
-- **Password** — minimum 8 characters. There's no max-strength meter yet; pick something a password manager would generate.
+- [Import a statement](02-import-transactions.md).
+- [Protect and recover a desktop vault](../../desktop/README.md#back-up-restore-or-remove).
+- [Review optional web AI](03-using-the-ai-assistant.md).
 
-You're auto-logged in after register; expect to land on the empty dashboard. If Google sign-in is configured for your deployment, the button above the form does the same thing — see tutorial 5.
-
-## 2 · Pick a theme (30 seconds)
-
-Open **Settings → Appearance**. Three themes ship by default:
-
-- **Observatory** — restrained terminal monochrome, no glow. Best for long focused sessions; least battery on OLED.
-- **Constellation** — gold-on-midnight editorial layout, corner-marker cards, star-chart backdrop. The "default desktop" look.
-- **Supernova** — animated black hole + accretion disk in the corner, warm amber accent, italic serif. Use it when you want the dashboard to feel like a status console.
-
-The choice persists per user (synced to the backend) and applies instantly.
-
-## 3 · Add your first transaction (2 minutes)
-
-Click **Transactions** in the sidebar (or press `⌘2`). The page opens on an empty table.
-
-Click **+ Add transaction**. Required fields:
-
-- **Date** — defaults to today.
-- **Amount** — positive number; the *type* radio determines sign.
-- **Type** — *income* or *expense*.
-- **Category** — free text; pick something you'll re-use ("groceries", "rent", "salary"). Categories aren't a separate entity in Aegis — they're just strings on transactions, so you can rename or merge by editing the underlying rows.
-- **Description** — optional. Useful for distinguishing within a category.
-
-Optional fields:
-
-- **Tags** — separate concept from category. Use them for cross-cutting labels: a transaction can be category=`groceries` but tagged `family-visit` to roll up trip costs.
-- **Trip** — link to a trip entity if you've created one (see tutorial 4).
-- **Recurrence** — if this happens on a schedule (monthly rent, weekly streaming), set it once and Aegis projects the future occurrences without you re-entering them.
-
-Save. The dashboard's KPIs and charts re-fetch automatically.
-
-## 4 · Set a budget (2 minutes)
-
-Click **Budgets** in the sidebar (`⌘4`). Budgets are per-category caps over a date window.
-
-Add a budget. Required:
-
-- **Category** — must match the string you use on transactions (case-sensitive).
-- **Amount** — your cap in your default currency.
-- **Period** — start + end date. Common patterns: a calendar month, a quarter, a year.
-
-After saving, the budget shows a progress bar on its card. Live spending against it updates every time you add a transaction in that category within the window.
-
-Cross a budget threshold and Aegis writes a notification row visible in the bell icon top-right. The threshold percentage and notification fan-out are configurable in code (`backend/app/services/notification_service.py`) but the defaults — 75 % warning, 90 % critical, 100 % over-budget — work for most users.
-
-## 5 · Read the dashboard (2 minutes)
-
-Click the **Aegis** mark in the top-left or press `⌘1`. The dashboard groups four things:
-
-- **KPI cards** — top of the page. Net cash flow this month, spending vs budget, savings progress, an AI health score (if AI is enabled).
-- **Charts** — middle. Cash-flow forecast (next 6 months), spending by category, recent transaction sparkline.
-- **Anomaly list** — auto-detected unusual transactions (≥ 2× the rolling category median). Each card has a "why" line. Top 5 only.
-- **Recent transactions** — last 10, with quick-edit affordances.
-
-The cash-flow forecast is *naive* — it extrapolates from recurrence rules + the average of your last 90 days for ad-hoc transactions. Don't treat it as a financial plan; treat it as a "are my recurring expenses going to overrun my recurring income" check.
-
-## 6 · Pick what to do next
-
-You now have a working baseline. Common next steps:
-
-- **Got historical data?** Run tutorial 2 to bulk-import a year of transactions from a CSV. Aegis figures out column mapping itself; you preview and confirm.
-- **Want AI insights?** Make sure your operator has wired `ANTHROPIC_API_KEY` (or Typhoon / Groq) in the backend, then check the AI panel — `⌘\` opens it. Tutorial 3 covers what to ask.
-- **Planning a trip?** Tutorial 4 walks through the Trips entity, which lets you scope budgets and transactions to a single event.
-- **Bigger goal in mind?** Plans (`⌘P`) are date-ranged objectives with progress, optional parent/child hierarchy, and an automatic Gantt view. Pick a milestone (e.g. "$10k emergency fund by end of year"), create a plan with a start and target date, and the gantt page (`⇧G`) gives you a timeline view.
-
-## Keyboard shortcuts cheat sheet
-
-| Key | Action |
-|---|---|
-| `⌘1` | Dashboard |
-| `⌘2` | Transactions |
-| `⌘3` | Reports |
-| `⌘4` | Budgets |
-| `⌘5` | Savings |
-| `⌘6` | Investments |
-| `⌘7` | Debts |
-| `⌘8` | Payments |
-| `⇧C` | Calendar |
-| `⇧G` | Gantt |
-| `⇧T` | Trips |
-| `⇧P` | Plans |
-| `⇧W` | Welcome / onboarding |
-| `⇧/` | Docs |
-| `⌘,` | Settings |
-| `⌘K` | Command palette |
-| `⌘\` | AI panel |
-
-Mac shows `⌘`, Linux/Windows shows `Ctrl`. Both work.
+On the web, `?` shows keyboard help, `/` opens search and `N` starts a new
+transaction outside a text field. Desktop has separate lock and backup keys.

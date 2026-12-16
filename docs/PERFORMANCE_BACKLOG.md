@@ -2,7 +2,12 @@
 
 Tracks performance work from the audit at commit `52b2ffc` that wasn't shipped in PR #30 (the CRITICAL-only pass). Ordered by impact × effort ratio. A second audit pass (2026-06) is tracked in its own section at the bottom.
 
-The CRITICALs are landed; what's below is **fine today**, breaks at 10k+ users or 100k+ rows.
+This is a historical server workload assessment. Its scale estimates do
+not establish current capacity. The desktop release uses no web service.
+For shared money views, the [activity reader](../backend/app/services/money_activity.py)
+batches posting checks. The default view used 11 SQL statements with either
+3 or 27 synthetic posted entries in the release check. This measures query
+count only. Larger ledgers still need latency and memory measurements.
 
 ## Status overview
 

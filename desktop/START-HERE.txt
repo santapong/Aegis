@@ -1,7 +1,13 @@
 AEGIS DESKTOP 0.1.0-6
 Personal finance for Ubuntu 24.04 on 64-bit Intel and AMD computers
 
-INSTALL
+CHECK FOR AN EXISTING INSTALLATION
+
+Run aegis-desktop --version in a terminal if Aegis is already installed.
+If it shows 0.1.0-6, open Aegis from Activities. If you have an older
+version, read UPDATES AND RECOVERY below before continuing.
+
+NEW SYSTEM INSTALLATION
 
 Open aegis-desktop_0.1.0-6_amd64.deb with App Center and choose Install.
 Use Activities to search for Aegis. You can pin it to the dock.
@@ -17,8 +23,13 @@ the publisher.
 
 FIRST OPEN
 
-Choose your ledger currency. THB is preselected. Create a unique passphrase
-of at least 12 characters and keep it safe. There is no online password reset.
+If you have a vault, unlock it with your existing passphrase. If you
+expect existing records but see Create your vault, close the app and
+check your Linux account and data folder. Keep the previous files.
+
+For a new vault, choose your ledger currency. THB is preselected. Create
+a unique passphrase of at least 12 characters and keep it safe. There is
+no online password reset.
 The app starts with an empty personal vault. No existing website or Pi records
 are copied. Opening Aegis never requires a browser or a cloud account.
 
@@ -57,13 +68,19 @@ before importing. Importing the same file twice creates duplicates.
 
 UPDATES AND RECOVERY
 
-Save a backup and close Aegis before installing a newer .deb. Reopen the
-app and verify a familiar transaction, budget and total. If anything differs,
+Save an encrypted backup and close Aegis before installing a newer .deb.
+Keep the same installation method. APT updates a system installation.
+For a per-user trial under ~/.local/opt/aegis-desktop, see PER-USER.md.
+A user-local launcher can continue to open an older copy after an APT
+installation. Verify the active program with aegis-desktop --version.
+
+Reopen the app and verify a familiar transaction, budget and total. If anything differs,
 stop entering data and keep both files. Use a matching build to open a copy
 of the backup. Do not point an old build at a newer live file.
 
-Removing the package leaves your data folder in place. To remove just the
-program, use App Center or run sudo apt remove aegis-desktop.
+Removing a system package leaves the data folder in place. To remove
+just the system program, use App Center or run sudo apt remove aegis-desktop.
+This does not remove a separate per-user installation.
 
 For support, share the version, Ubuntu release and steps to reproduce using
 invented amounts. Keep passphrases, vaults and personal statements private.

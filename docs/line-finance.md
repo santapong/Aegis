@@ -1,5 +1,10 @@
 # Separate LINE finance bot
 
+LINE requires a separately configured web backend. Aegis Desktop has no
+channel link or remote intake. Use the [desktop import guide](tutorials/02-import-transactions.md#desktop-import)
+for offline records. The dated checkpoints below describe implementation
+history. Confirm the current deployment with its operator.
+
 An additive exact-money implementation of the October 18 SDD is now prepared behind `FINANCE_LEDGER_ENABLED=false`. Its account/draft APIs and `/api/integrations/line/webhook` are separate from the historical connector described below. Read [the new workflow and acceptance boundary](line-money-workflow.md) before choosing a webhook or cutover. Never deliver the same channel event to both financial connectors. Existing cash workspace history is not automatically migrated.
 
 Current implementation checkpoint: October 2, 2026. M4 workspace capture is implemented locally; real finance-channel delivery, independent review and deployment remain open. The September 23 account-only implementation is historical. [Contract](design/015-workspace-line-capture.md), [execution evidence](validation/2026-10-02-all-m/README.md), [pilot runbook](releases/2026-10-02-m4-line-capture.md).

@@ -1,5 +1,10 @@
 # Public UX acceptance with Robot Framework
 
+This suite covers web pages. For the offline app, use [desktop acceptance](../../../desktop/README.md#check-an-installer).
+The light and dark Union wordmark checks are independent of the workspace
+button palette. The public documentation includes the Ubuntu and saved
+money-view guides in HTML and Markdown.
+
 This suite executes 13 public visitor journeys in Chromium using Robot Framework
 7.5 and the local `AegisUX.py` keyword library. The library uses Python Playwright
 1.62.0; it does not require Robot Framework Browser or its Node bridge.

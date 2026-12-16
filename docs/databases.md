@@ -1,8 +1,27 @@
 # Database support
 
-Aegis runs on any SQLAlchemy-supported relational database. This page documents what's been tested, what works with a config tweak, and what's deliberately unsupported.
+Choose the storage guide for your edition. The desktop application uses
+SQLCipher and its own migration checks. The compatibility matrix below
+covers the web backend. A driver connection alone does not establish
+compatibility with every feature.
 
-The short version: **PostgreSQL is the recommended primary; MySQL/MariaDB is a fine alternative; SQLite is dev-only; analytics warehouses (Redshift, BigQuery) are the wrong shape for this app.**
+## Local desktop storage
+
+The default location is `~/.local/share/aegis-desktop/personal.aegis`.
+An explicit `XDG_DATA_HOME` changes the base directory. The application
+opens the file with the owner’s passphrase and uses a directory lock,
+foreign-key checks and a single writer. Use [encrypted backup and restore](../desktop/README.md#back-up-restore-or-remove).
+Do not set `DATABASE_URL` to a desktop vault or run the web Alembic command
+against it. The verified desktop update from `0.1.0-4` to `0.1.0-6`
+keeps the same schema.
+
+## Web service storage
+
+Use PostgreSQL for shared deployments and the tracked ledger's concurrency
+tests. SQLite is useful for local development. Treat the MySQL and MariaDB
+notes below as compatibility guidance for the features actually checked.
+For the guarded Vercel release path, read [database preparation](deployment/vercel.md#step-3--database-preparation-and-upgrades)
+before changing a production database.
 
 ## At-a-glance support
 

@@ -3,11 +3,11 @@
 Always-loaded orientation for agents working in this repo. Keep it tiny; depth
 lives in the linked docs and skills (progressive disclosure).
 
-**Aegis** is an AI-powered money-management app: **Next.js 15 / React 19**
-frontend (`frontend/src/`), **FastAPI / Python 3.11+** backend (`backend/app/`),
-multi-DB (SQLite/Postgres/MySQL), Claude/Typhoon/Groq AI, Stripe, WeasyPrint
-PDF. Status: **v1.0 GA**. Start with [`README.md`](README.md) and
-[`docs/architecture.md`](docs/architecture.md).
+**Aegis** includes [Desktop 0.1.0-6](desktop/README.md) for Ubuntu
+24.04 amd64 and the separately versioned web app. Desktop uses GTK 4,
+WebKitGTK, bundled React and a local SQLCipher vault. The web app uses
+Next.js 15, React 19, FastAPI, SQLAlchemy and optional online providers.
+Start with [README.md](README.md) and [architecture](docs/architecture.md).
 
 ## How we build here — the ADLC
 

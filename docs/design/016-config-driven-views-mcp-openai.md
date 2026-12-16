@@ -1,6 +1,10 @@
 # Design: Aegis v2 Restructuring — Config-Driven YAML/JSON Views, MCP v2 Setup & OpenAI Provider
 
-**Status**: Locally implemented and verified on branch `refactor/v2-config-mcp-openai` (branched from `origin/develop` `cb22a1d` with `origin/feature/ux-robot-20261029` `3f123d8` merged). Not pushed to remote or deployed to production.
+**Original implementation** · 8 December 2026 on the local v2 branch.
+[PR #54](https://github.com/santapong/Aegis/pull/54) includes this work and
+the [subsequent corrections](020-money-view-and-agent-safeguards.md).
+Use those corrections for current provider, ledger and write behavior.
+The verification receipts below record the original test environment.
 **Date**: 2026-12-08 (Asia/Bangkok)
 
 ## 1. Goals & Architectural Direction

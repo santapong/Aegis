@@ -6,6 +6,24 @@ For deployment topology specifically, see [`deployment/`](deployment/). For the 
 
 Structural diagrams here follow the [C4 model](https://c4model.com/) — colour carries the role of each element (container, datastore, external system). The palette and the drawing conventions are in [`diagrams/THEME.md`](diagrams/THEME.md).
 
+## Desktop and web boundaries
+
+[Desktop 0.1.0-6](../desktop/README.md) bundles a React client and selected
+FastAPI routers in one Ubuntu application. GTK 4 owns the window and file
+chooser. WebKitGTK loads static assets from `aegis://app`. A dispatcher
+handles requests in process without a listening port. The desktop owner
+adapter binds the unlocked profile to a single SQLCipher worker. Each
+vault belongs to one Linux account and uses one ledger currency.
+
+A lock discards the active view and closes the unlocked connection. A
+backup contains encrypted local records. A restore validates the proposed
+file and preserves an earlier vault before replacement. This does not
+authenticate a web account or connect to a server. See the
+[desktop design](design/019-linux-desktop.md) and
+[recovery procedure](../desktop/README.md#back-up-restore-or-remove).
+
+The remaining service diagrams describe the web edition.
+
 ## System overview
 
 Two services (frontend, backend), one database, and an optional Redis. Everything else (Stripe, the LLM provider, Neon) is an external dependency the backend talks to.
@@ -14,7 +32,10 @@ Two services (frontend, backend), one database, and an optional Redis. Everythin
 
 <sub>Hand-authored SVG: [architecture-system-overview.svg](diagrams/architecture-system-overview.svg) · conventions in [THEME.md](diagrams/THEME.md)</sub>
 
-The frontend never talks to the backend directly from the browser. Every `/api/*` request goes through Next.js's `rewrites()` proxy in [`frontend/next.config.ts`](../frontend/next.config.ts). That keeps auth same-origin (no CORS preflight), lets the backend URL move without a frontend rebuild, and means there's only ever one env var (`BACKEND_INTERNAL_URL`) to change per environment.
+The web client normally requests relative `/api/*` paths. On a combined
+Vercel deployment, [root service rules](../vercel.json) select the backend.
+Local development and split hosting use [Next.js rewrites](../frontend/next.config.ts)
+unless an explicit API origin is configured.
 
 ## Backend
 
@@ -71,7 +92,10 @@ Next.js 15 App Router with a strict server / client split.
 
 ### Routing strategy
 
-Most pages are **client components** today — they fetch the dashboard bundle (or per-entity data) with React Query and render. [`design/003`](design/003-rsc-dashboard-migration.md) covers the RSC migration plan for the dashboard specifically (the only page where the LCP win is worth the cookie-forwarding complexity).
+The dashboard loads a saved view and renders the owner's current records.
+Most workspace screens fetch their data with React Query. The
+[server component proposal](design/003-rsc-dashboard-migration.md)
+describes an earlier alternative.
 
 ### Landing-page WebGL
 
@@ -83,6 +107,21 @@ and a reduced-resolution transparent bloom pass. Unsupported contexts keep the
 ordinary CSS page background, so the visual effect is never required for
 navigation or content. See
 [`design/007-webgl-comet-hero.md`](design/007-webgl-comet-hero.md).
+
+## Money views and reporting
+
+A saved view stores the owner, identifier, layout and filters. The server
+validates its YAML or JSON against [the view schema](../backend/app/schemas/money_view.py).
+The [activity reader](../backend/app/services/money_activity.py) selects
+personal transactions until an owner opens the tracked ledger. It then
+uses signed effects checked against journal postings, plus eligible
+confirmed legacy history. The read omits separate cash workspaces and
+migrated duplicates. No chart performs foreign exchange.
+
+Refunds reduce spending. One transaction may affect several budgets, but
+contributes once to the combined figure. The same checks inform web agent
+queries. A missing or inconsistent projection blocks the read.
+See [examples and failure cases](design/020-money-view-and-agent-safeguards.md).
 
 ## Data model
 
@@ -135,29 +174,30 @@ Backward-compat: when `CACHE_REDIS_URL` isn't set, `?background=true` falls back
 
 ## AI integration
 
-Three providers swap behind one env var (`AI_PROVIDER=anthropic|typhoon|groq`). The frontend never talks to the LLM — it talks to `/api/ai/*`, which composes a user-scoped context window (aggregates, not raw transactions) and sends it to the configured provider.
-
-Every AI call is a **single forced tool call**: `tool_choice` is pinned to one tool (`provide_recommendations` or `provide_forecast`) with `max_tokens=1024`, and the model's structured tool input *is* the response. There is no agentic loop and no second turn — the model cannot request more data mid-call. Both entry points degrade gracefully when the call fails: `analyze` returns a placeholder recommendation, `forecast` falls back to a linear projection.
-
-Because the shape is schema-filling rather than open-ended reasoning, the layer runs well on cheap models. Measured on Groq `llama-3.3-70b-versatile`: 415 input / 152 output tokens per `analyze` call, ≈ $0.00036.
+The web app uses the server for provider calls. Supported configurations
+include OpenAI, Anthropic, Gemini, OpenRouter, Groq, Typhoon, Ollama and
+Custom. A chat may involve multiple model calls and tool results.
+The desktop runtime excludes the AI router and provider clients.
 
 ### Runtime configuration
 
-Model and credential are configurable at runtime, not just via `.env` — see [`design/006`](design/006-ai-provider-configuration.md):
+| Surface | Responsibility |
+| --- | --- |
+| `GET /api/ai/models` | Resolve the active provider and its approved destination before listing usable models. |
+| `GET /api/ai/usage` | Return measured tokens and an estimated cost. Flag models without a price. |
+| `POST /api/ai/chat` | Send the conversation and relevant owner-scoped tool results to the chosen provider. Return proposed actions for review. |
+| `POST /api/ai/agent/apply` | Check the signed fields, owner and expiry. Commit the resource and retry receipt in one transaction. |
+| `POST /api/ai/generate-view` and `POST /api/views/preview` | Produce a draft configuration and check its presentation before saving. |
 
-| Surface | Purpose |
-|---|---|
-| `GET /api/ai/models` | The provider's own model list, fetched not hard-coded, filtered to models that can actually do a text-to-text tool call. Degrades to `stale: true` rather than failing. |
-| `GET /api/ai/usage` | Metered token counts per model (`ai_usage`), plus a cost estimate derived from provider-published prices where available. |
-| `GET/PUT/DELETE /api/secrets` | Write-only encrypted storage for the provider key (`user_secrets`). Resolution order is stored secret → env. |
+Only the configured provider destination can receive a saved or server key.
+Operator-approved alternatives for Ollama and Custom receive no such key.
+Financial context can still leave the deployment. See
+[provider safeguards](design/020-money-view-and-agent-safeguards.md)
+and the [user guide](tutorials/03-using-the-ai-assistant.md).
 
-`user_preferences.ai_model` holds the model override; NULL means "use the env default".
-
-![AI integration](diagrams/architecture-ai-integration.svg)
-
-<sub>Diagram source: [architecture-ai-integration.mmd](diagrams/src/architecture-ai-integration.mmd)</sub>
-
-Tutorial-level coverage: [`tutorials/03-using-the-ai-assistant.md`](tutorials/03-using-the-ai-assistant.md).
+The [MCP server](../README.md#mcp-server-aegis-mcp) runs separately over
+stdio. It trusts a locally selected active user. A direct tool write has a
+different authorization path from an interactive agent confirmation.
 
 ## Deployment topology
 
@@ -167,7 +207,8 @@ Aegis supports five recipes (see [`deployment/`](deployment/)) but they collapse
 
 <sub>Diagram source: [architecture-deployment-topology.mmd](diagrams/src/architecture-deployment-topology.mmd)</sub>
 
-Choice driver: do you need PDF export, the background worker queue, or AI calls > 10 s on a free tier? If no → A. If yes → B. Comparison table in [`deployment/vercel.md`](deployment/vercel.md).
+Choose a container backend when the workload needs native PDF dependencies
+or background jobs. See [the deployment comparison](deployment/README.md).
 
 ## Observability
 
@@ -181,8 +222,9 @@ Choice driver: do you need PDF export, the background worker queue, or AI calls 
 A few decisions worth understanding before contributing:
 
 1. **JWT in httpOnly cookie, not localStorage.** Eliminates an entire class of XSS-driven token theft. Cost: CSRF surface needs handling (we use SameSite=Lax + same-origin via Vercel rewrites).
-2. **One Pydantic model per response shape, not generic dicts.** Every cached scope's JSON has a schema — when the schema changes, the deploy can flush cache and rebuild. See `tutorials/11-caching.md` § "Cached values broke after a deploy".
-3. **Service layer doesn't import FastAPI.** That's what lets a service module run inside the `arq` worker, a CLI command, or a test fixture without dragging in HTTP machinery.
+2. **One Pydantic model per response shape, not generic dicts.** Every cached scope's JSON has a schema — when the schema changes, the deploy can flush cache and rebuild. See `tutorials/11-caching.md` ` "Cached values broke after a deploy".
+3. Shared services run behind several entry points. Check their dependencies
+   against the desktop allowlist before introducing a new import.
 4. **No ORM relationship lazy-loading in async paths.** Async routes must `selectinload()` upfront — touching an unloaded relationship inside async raises `MissingGreenlet`. Sync routes can be lazy. See [`design/002`](design/002-async-sqlalchemy-migration.md).
 5. **Cache is an optimization, never a correctness layer.** Every cached read has a TTL ≤ 60 s and an invalidation hook on related writes. If Redis vanishes, the app degrades to "every read hits the DB" — no 500s.
 
@@ -190,6 +232,7 @@ A few decisions worth understanding before contributing:
 
 | Question | File |
 |----------|------|
+| How do I install the Ubuntu edition? | [Desktop installation](../desktop/README.md) |
 | How do I deploy this? | [`deployment/README.md`](deployment/README.md) |
 | Which database should I use? | [`databases.md`](databases.md) |
 | How does the cache work? | [`tutorials/11-caching.md`](tutorials/11-caching.md) |

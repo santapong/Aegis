@@ -1,60 +1,58 @@
-# Aegis Deployment Guide
+# Aegis deployment guide
 
-Aegis is a two-service application:
+For one Linux computer, start with [Aegis Desktop](../../desktop/README.md).
+Its installer opens a local vault. You do not need a hosting account, a
+server database, Redis or a public domain.
 
-- **Frontend** — Next.js 15 / React 19 / Tailwind v4. Single Docker image, also deployable on Vercel without a container.
-- **Backend** — FastAPI / SQLAlchemy / Alembic / WeasyPrint. Containerized; expects a Postgres database.
+## Choose a web deployment
 
-Five recipes are documented, in recommended order:
+The web application has a Next.js frontend and a FastAPI backend. Start
+with a disposable database, verify an end-to-end request and choose the
+production target separately.
 
-| Recipe | Frontend | Backend | DB | Monthly cost |
-|--------|----------|---------|----|--------------|
-| [**Vercel (all-in)**](./vercel.md) **(default)** | Vercel | Vercel serverless Python | Neon | **$0** Hobby |
-| [Vercel + Render](./vercel-render.md) | Vercel | Render / Fly.io / Railway | Neon | ~$7 |
-| [AWS](./aws.md) | Vercel *(or)* Amplify *(or)* docker-compose | App Runner *(or)* ECS Fargate | RDS Postgres | ~$25–60 |
-| [GCP](./gcp.md) | Vercel *(or)* Firebase Hosting *(or)* Cloud Run | Cloud Run | Cloud SQL | ~$0–25 |
-| [Self-hosted](./self-hosted.md) | Same VPS | Same VPS | Same VPS | ~$5–20 |
+| Recipe | Request path | Data and operations |
+| --- | --- | --- |
+| [Vercel services](vercel.md) | Root service rules route the frontend and API | PostgreSQL with a guarded build-time schema check. Verify serverless feature availability. |
+| [Vercel and Render](vercel-render.md) | Next.js forwards API requests to a separate service | Container backend with PostgreSQL. Plan any background worker separately. |
+| [AWS](aws.md) | Frontend and App Runner or ECS | RDS PostgreSQL and the selected secrets store |
+| [GCP](gcp.md) | Frontend and Cloud Run | Cloud SQL and the selected secrets store |
+| [Self-hosting](self-hosted.md) | Container services on your host | Persistent database volume, backups and operator-managed upgrades |
 
-Pick **[Vercel (all-in)](./vercel.md)** if you have no preference — the root `vercel.json` is already wired for it and `vercel deploy` Just Works. The Render alternative exists for deploys that need PDF export, the background worker queue, or AI calls > 10 s on the free tier. The cloud-specific recipes assume you have a specific reason to be on AWS or GCP (existing infrastructure, compliance, cost-at-scale).
-
-### Vercel-specific
-
-- **[`vercel.md`](./vercel.md)** *(default)* — Vercel multi-service (frontend AND backend on Vercel via `experimentalServices`) + Neon. Same-origin, one platform, one bill. Caveats: PDF export + background worker return 503 on serverless; AI calls need Pro tier for the 60 s timeout.
-- **[`vercel-render.md`](./vercel-render.md)** — Vercel + **Render** + Neon. Full backend functionality (PDF, worker queue, AI). Includes the UAT acceptance checklist.
-- **[`vercel-deploy-workflow.md`](./vercel-deploy-workflow.md)** — GitHub Actions workflow for either recipe — preview/production gates, post-deploy smoke test.
+Read the [Vercel workflow](vercel-deploy-workflow.md) and
+[production checklist](../tutorials/06-deploy-production.md) for release
+boundaries. A desktop tag publishes no container image, changes no server
+credential and grants no database access.
 
 ## Architecture (all recipes)
 
-![Architecture (all recipes)](../diagrams/deployment-readme-architecture-all-recipes.svg)
-
-<sub>Hand-authored SVG: [deployment-readme-architecture-all-recipes.svg](../diagrams/deployment-readme-architecture-all-recipes.svg) · conventions in [THEME.md](../diagrams/THEME.md)</sub>
-
-The frontend never talks to the backend directly from the browser — every request goes through Next.js's `rewrites()` proxy (`frontend/next.config.ts`). This keeps auth same-origin (no CORS in the browser), lets you change backend URLs without rebuilding the frontend, and means you only need to set **one** env var (`BACKEND_INTERNAL_URL`) per environment.
+Browser requests normally use the same origin. With both services on
+Vercel, the [root configuration](../../vercel.json) maps `/api/*` to
+the backend. With a separate backend, [Next.js](../../frontend/next.config.ts)
+uses `BACKEND_INTERNAL_URL`. Direct cross-origin requests require deliberate
+cookie, origin and CORS configuration.
 
 ## Common environment variables
 
-These appear in every recipe; the deeper docs cover platform-specific details.
-
 ### Frontend
 
-| Var | Required | Where to set | Notes |
-|-----|----------|--------------|-------|
-| `BACKEND_INTERNAL_URL` | **yes** | Vercel project env, ECS task def, Cloud Run env | Public HTTPS URL of the backend (e.g. `https://api.example.com`). In docker-compose it's `http://backend:8000`. |
-| `NEXT_PUBLIC_API_URL` | no | Same | Set **only** if you intentionally want the browser to bypass the rewrite proxy and talk to the backend directly (e.g. AI streaming on Vercel). Empty / unset = use the proxy (recommended). |
+| Variable | Scope |
+| --- | --- |
+| `BACKEND_INTERNAL_URL` | Set for a separate backend. Leave unset for the combined Vercel project. |
+| `NEXT_PUBLIC_API_URL` | Optional direct browser-facing API origin. Prefer relative URLs for the usual same-origin deployment. |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Optional Google sign-in client ID. It must match the backend setting. |
 
 ### Backend
 
-| Var | Required | Notes |
-|-----|----------|-------|
-| `DATABASE_URL` | **yes** | Postgres connection string. SQLite works for dev only. |
-| `JWT_SECRET_KEY` | **yes** | ≥ 32 chars in prod. Generate with `openssl rand -hex 32`. |
-| `CORS_ORIGINS` | **yes** | JSON array of frontend origins. Include preview deploy URLs. |
-| `ANTHROPIC_API_KEY` | conditional | Required for `/api/ai/*`. |
-| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | conditional | Required for `/api/payments/*`. |
-| `LOG_FORMAT` | no | `json` in prod (CloudWatch/Cloud Logging friendly), `text` in dev. |
-| `RATE_LIMIT_PER_MINUTE` | no | Default 100. |
+| Variable | Scope |
+| --- | --- |
+| `DATABASE_URL` | Use a persistent server database. A desktop vault cannot be used as this URL. |
+| `JWT_SECRET_KEY` | Private signing material. Keep it out of client code and source control. |
+| `CORS_ORIGINS` | Limit cross-origin requests to intended clients. |
+| `AI_PROVIDER` and provider-specific settings | Optional. See [provider destinations and credentials](../design/020-money-view-and-agent-safeguards.md#provider-configuration). |
+| `STRIPE_SECRET_KEY` and webhook settings | Optional. Isolate test and live configurations. |
 
-Full list with defaults: [`backend/.env.example`](../../backend/.env.example).
+Use the [backend template](../../backend/.env.example) as a reference.
+Store real values in the authorized environment.
 
 ## Google sign-in (optional)
 
@@ -78,16 +76,20 @@ Auto-link behavior: if a Google account's email matches an existing email/passwo
 
 ## Health check
 
-The backend exposes `GET /api/health` returning `{ ok, db, error }`. Wire this into every load balancer / probe — ALB target group, App Runner health check, Cloud Run liveness probe, docker-compose healthcheck. The check verifies a real `SELECT 1` against the database so a healthy response means the app can actually serve traffic.
+Request `GET /api/health` through the intended public origin. Check the
+expected application version, `status: ok` and `db: ok`. Investigate a
+degraded response before rollout. A healthy process alone cannot verify
+sign-in, a financial write, a model or a backup restore.
 
 ## Database migrations
 
-The backend image runs `alembic upgrade head` on boot via `docker-entrypoint.sh`. **Don't run migrations as a separate step** — the entrypoint is idempotent and waits for the DB to be reachable before applying. Every recipe below relies on this behavior.
+The [container entrypoint](../../backend/docker-entrypoint.sh) waits for
+the database and runs `alembic upgrade head`. Avoid racing multiple
+upgraders. Have one migration owner, a verified backup and a recovery
+point before a rollout.
 
-## Glossary
-
-- **ECS Fargate** — AWS managed container service, serverful (charged per running task hour).
-- **App Runner** — AWS managed container service, scales to zero.
-- **Cloud Run** — GCP managed container service, scales to zero, generous free tier.
-- **Vercel functions** — serverless runtime for Next.js API routes. Aegis doesn't use these; the FastAPI backend runs elsewhere.
-- **Vercel rewrites** — runtime URL proxying, not a redirect. The browser sees `/api/...`; Vercel forwards server-side to the configured destination. Adds ~50–150 ms.
+The [combined Vercel procedure](vercel.md#step-3--database-preparation-and-upgrades)
+uses `backend/scripts/release_schema.py`. Preview builds skip database
+work. Production checks the reviewed schema and needs an explicit target
+for an upgrade. Verify the migration on a private copy first. For LINE
+and tracked ledger changes, use the [ledger runbook](line-ledger-operations.md).

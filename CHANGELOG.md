@@ -6,10 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Web application
+
+- Restored the Union wordmark colors on the public site independently of
+  the workspace button palette. Added searchable Ubuntu and money-view
+  guides, and separated desktop entries in the public changelog.
 - The demo and documentation now load the bundled Syne font, removing a
   Google Fonts download that failed during the web preview build.
-- Prepared Ubuntu desktop build `0.1.0-6` with the shared financial fixes
-  and support for testing the launcher on an isolated X11 display.
 - Money views and agent queries now use verified ledger activity after
   cutover. Refunds reduce spending, overlapping limits count a transaction
   once overall, and model queries keep different currencies separate.
@@ -25,10 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stale targets, and now verifies existing preferences and money views
   alongside financial records. Added coverage for release drift, conflicting
   default views and transactional rollback.
-- Added [Aegis Desktop](desktop/README.md), a local Ubuntu 24.04 amd64 package
-  with an encrypted personal vault, native backup and restore, bundled React
-  screens, offline cash planning, validated CSV import and currency-aware PDF
-  reports. Existing server databases are never imported automatically.
 - Fixed budget comparisons for overlapping dates and trip restrictions. An
   expense contributes once to overall spending and only to applicable limits.
   Added an optional expense-only category breakdown, stable transaction
@@ -54,6 +53,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Added guarded Robot Framework browser journeys for public navigation,
   fictional demo changes, documentation, access forms and responsive themes.
+
+## [desktop-v0.1.0-6] - 2026-12-16
+
+### Added
+
+- The Ubuntu 24.04 amd64 desktop edition opens a private, encrypted ledger
+  from the application menu. It includes local Thai and Latin fonts, manual
+  and idle locking, encrypted backups and recovery of the prior vault.
+- Added offline cash planning, personal money views, checked CSV import,
+  and CSV and PDF exports in the ledger currency.
+- Documented new installation, per-user upgrades and recovery. The direct
+  upgrade from `0.1.0-4` preserves the existing vault schema.
+
+### Fixed
+
+- Corrected spending across overlapping budgets and date windows. An
+  expense contributes once to the combined amount. Money views account
+  for refunds and keep amounts in their recorded currency.
+- Preserved same-day transaction ordering, date defaults at local midnight
+  and full access to controls in compact windows.
+
+[Desktop release notes and verification](docs/releases/desktop-v0.1.0-6/README.md)
 
 ## [1.5.0] - 2026-10-25
 

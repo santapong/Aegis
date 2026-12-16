@@ -2,7 +2,7 @@
 
 This decision updates [the original view and provider design](016-config-driven-views-mcp-openai.md).
 The Linux app shares the reporting code. Its offline package excludes the AI
-routers, provider SDKs and MCP process.
+routers, provider SDKs and MCP process. See the [desktop release boundary](../releases/desktop-v0.1.0-6/README.md) and [web AI guide](../tutorials/03-using-the-ai-assistant.md).
 
 ## Which records count
 

@@ -1,6 +1,6 @@
 # 019 · Aegis Desktop for Linux
 
-**Status** Local review candidate for Ubuntu 24.04 amd64. The desktop
+**Status** [Desktop 0.1.0-6](../releases/desktop-v0.1.0-6/README.md) for Ubuntu 24.04 amd64. The desktop
 package has its own version and installation path. Publishing, changing a
 server schema in production and moving existing financial data are separate
 operations.

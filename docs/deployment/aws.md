@@ -1,5 +1,11 @@
 # Deploy: AWS
 
+Use this guide for a **web service**. For a local ledger, install
+[Aegis Desktop](../../desktop/README.md). Use a reviewed web commit for
+both images. The `desktop-v0.1.0-6` tag does not publish to ECR. Provider
+keys in the examples are optional. Set the matching [provider configuration](../design/020-money-view-and-agent-safeguards.md#provider-configuration)
+only for the selected service.
+
 Run Aegis on AWS. Two backend options (**App Runner** for simplicity, **ECS Fargate** for control), three frontend options (Vercel, Amplify, or Cloud Run-style container hosting), and RDS Postgres.
 
 ![Deploy: AWS](../diagrams/deployment-aws-deploy-aws.svg)
@@ -34,7 +40,7 @@ Or push from your laptop:
 ```bash
 aws ecr get-login-password --region $AWS_REGION | \
   docker login --username AWS --password-stdin $ECR_REGISTRY
-make push-ecr REGION=$AWS_REGION ACCOUNT=$AWS_ACCOUNT TAG=v1.0.0
+make push-ecr REGION="$AWS_REGION" ACCOUNT="$AWS_ACCOUNT" TAG="$(git rev-parse --short=12 HEAD)"
 ```
 
 ## Step 2 — Provision the database (RDS)

@@ -1,5 +1,9 @@
 # LINE and budget acceptance with Robot Framework
 
+Scope is the web API and a disposable server database. For desktop vault
+integrity, native dialogs and upgrade checks, use [the installer test guide](../../../desktop/README.md#check-an-installer).
+Never supply an owner's ledger or a desktop backup to either test suite.
+
 These are real HTTP acceptance cases against an isolated PostgreSQL-backed
 Aegis API. They do not wrap pytest or replace the API with response fixtures.
 The Python keyword library keeps cookies, link commands and confirmation

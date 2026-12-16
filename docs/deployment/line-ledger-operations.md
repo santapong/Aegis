@@ -1,5 +1,10 @@
 # LINE ledger operations
 
+This runbook applies to the server ledger. The [desktop edition](../../desktop/README.md)
+accepts no LINE webhook and has no channel credentials. A desktop update
+does not change message delivery. For reporting after cutover, see
+[verified effects](../design/020-money-view-and-agent-safeguards.md#which-records-count).
+
 Prepared and locally rehearsed on October 22, 2026. The ledger and real message delivery remain disabled by default. The [migration/restore receipt](../validation/2026-10-22-line-ledger/migration-restore.json) covers fictional SQLite and PostgreSQL data; it is not a production deployment, daily backup schedule, real OCR run or handset-delivery result.
 
 ## Deployment and workers

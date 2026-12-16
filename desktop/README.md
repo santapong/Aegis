@@ -2,19 +2,86 @@
 
 <img src="../frontend/public/brand/aegis-union-icon.svg" width="64" height="64" alt="Aegis Union app icon">
 
-Open the [installation and recovery guide](START-HERE.txt) for the personal
-Ubuntu 24.04 amd64 build. The package is local and unsigned. There is no store
-publication or automatic update channel. The [design and validation record](../docs/design/019-linux-desktop.md)
-tracks decisions and evidence. The [web deployment](../README.md) remains separate.
+**0.1.0-6 · Ubuntu 24.04 amd64 · One encrypted vault per Linux profile**
+
+Use Aegis from the application menu without starting a browser or server.
+[Start here](START-HERE.txt) covers first use and recovery. See the
+[desktop release notes](../docs/releases/desktop-v0.1.0-6/README.md) for the
+tested build, limitations and checksum. The [web application](../README.md#quick-start)
+has a separate database and release cycle.
+
+## Install for the first time
+
+The installer is `aegis-desktop_0.1.0-6_amd64.deb`. Use a trusted copy of
+the package or [build one from source](#build-from-the-aegis-root).
+A GitHub source ZIP is not an installer. There is no auto-update service.
+
+1. Check Ubuntu and CPU architecture with `lsb_release -ds` and
+   `dpkg --print-architecture`. This build needs Ubuntu 24.04 and `amd64`.
+2. From the package folder, run `sha256sum aegis-desktop_0.1.0-6_amd64.deb`.
+   Compare it to the [published digest](../docs/releases/desktop-v0.1.0-6/SHA256SUMS).
+   An exact match checks the file against that record. The installer is unsigned.
+3. Open the package with App Center or run the following command in that folder.
+
+```bash
+sudo apt install ./aegis-desktop_0.1.0-6_amd64.deb
+```
+
+Open **Activities → Aegis** as your regular user. Verify the version with
+`aegis-desktop --version`. On a new profile, choose the ledger currency
+and create a passphrase. If you expected an existing vault and see **Create
+your vault**, close the window. Check your Linux account and data directory
+before creating anything.
+
+## Upgrade an existing installation
+
+**Back up while unlocked and close all Aegis windows before updating.**
+Keep the backup and passphrase separately. Record a familiar balance,
+transaction, budget and date to check after reopening.
+
+| How the current copy was installed | How to update |
+| --- | --- |
+| APT or App Center | Use the installation command above with the newer package. |
+| Per-user trial under `~/.local/opt/aegis-desktop` | Follow the [per-user update guide](PER-USER.md). The launcher uses the `current` link. |
+
+Use `command -v aegis-desktop` to check which launcher wins. On a machine
+with both methods, a user-local command and menu entry can shadow the
+system copy. Switching versions leaves the data directory in place.
+The tested direct upgrade is `0.1.0-4` to `0.1.0-6`, which share the same
+vault schema. Other predecessors need their own compatibility check.
+
+After unlocking, compare the recorded values. If they differ, stop entering
+data. Preserve both files and follow the recovery steps below.
+
+## Back up, restore or remove
+
+- **Back up** or **Ctrl+B** creates an encrypted copy. Save to a new filename
+  on a private local filesystem. Keep a second copy on a trusted separate drive.
+- **Lock** or **Ctrl+L** returns to the lock screen. Choose **Restore from
+  backup**, select a trusted `.aegis` file and enter the passphrase used
+  when that backup was made. Check the filename before confirming.
+- Restore replaces the active vault. The prior file is retained as
+  `before-restore-*.aegis` when a vault existed. Preserve both files
+  until you have checked balances and records. A restore never combines files.
+- The default vault is `~/.local/share/aegis-desktop/personal.aegis`.
+  A custom `XDG_DATA_HOME` changes the base directory. Keep that directory
+  private to your Linux account. An export lacks the full vault contents.
+- Removing the system package with `sudo apt remove aegis-desktop` leaves
+  the user profile in place. Per-user copies are managed separately.
+  Never point an older program at a live vault that has been migrated.
 
 ## Desktop and server versions
 
-The packaging revision increments independently of the website. The
-0.1.0-6 candidate uses the same vault schema as 0.1.0-4. Its verification
-uses real GTK and SQLCipher on a synthetic profile. Upgrading the app
-does not import a web database. Back up first, then use the same installation
-method to update. A user-local menu entry takes precedence over a system
-menu entry with the same desktop ID.
+The `desktop-v0.1.0-6` tag identifies the Linux edition. It does not trigger
+the server container publication workflow. The package has no online AI,
+bank synchronization, LINE capture or payments. Personal cash planning
+uses its own accounts and opening balances. A web account, database dump
+or ordinary SQLite file cannot be opened as a desktop vault.
+
+See the [design and validation record](../docs/design/019-linux-desktop.md)
+for the application boundary. The packaged build records the exact source
+revision and file digests. Later updates to the documentation can change
+the Git tree without changing the executable payload.
 
 ## Runtime
 
@@ -65,8 +132,8 @@ an existing installer. Node is used only to compile the React bundle in a
 private staging directory. npm ci uses desktop/package-lock.json. Python
 wheels are pinned and hash-checked against desktop/requirements.lock.
 [manifest.py](manifest.py) derives the web build manifest and base constraints.
-Currency and budget fixes are shared with the project. Online server
-dependencies and both original project locks are unchanged.
+Currency and budget fixes are shared with the project. The build reads the
+project locks and installs desktop dependencies only in its staging directory.
 
 To refresh desktop-only pins intentionally, review the generated inputs
 and changes before rebuilding.

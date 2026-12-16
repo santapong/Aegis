@@ -73,6 +73,14 @@ These are explicit demo assumptions, not the production forecast calculation. Pr
 Source: `frontend/src/app/demo/`.
 Evidence: [scope and arithmetic](2026-09-28-demo/README.md).
 
+## Public identity on the desktop release branch
+
+The landing page, documentation, demo and access forms render the Union
+wordmark in evergreen `#123d32` on light surfaces and pale green `#dce9af`
+on dark surfaces. The [public stylesheet](../../frontend/src/app/public-brand.css)
+keeps the wordmark independent from the workspace action color. The Ubuntu
+app reuses the Union geometry and has a separate native launcher icon.
+
 ## Interaction and accessibility
 
 - Semantic HTML, readable text, visible keyboard focus, named controls, 44px target convention, keyboard disclosures/tabs, reduced-motion support.
@@ -99,7 +107,10 @@ Existing artifacts were inspected for this spec; checks were not rerun solely fo
 - [Revised docs validation](../validation/2026-09-28-docs-research/README.md).
 - [Demo validation/reproduction](../validation/2026-09-28-demo/README.md): production build, 5 arithmetic tests/25 assertions, interactions, responsive evidence, final console checks. Read the artifact for scope.
 
-Retrieve [aegis-design-spec](/home/santapong/.codex/skills/aegis-design-spec/SKILL.md) for future Aegis work. Reusable explanation lessons live in [product-explanation-design](/home/santapong/.codex/skills/product-explanation-design/SKILL.md); implementation/browser recovery remains in [frontend-design](/home/santapong/.codex/skills/frontend-design/SKILL.md).
+Use this specification and the linked project evidence for Aegis design
+reviews. Local authoring tools from the original review are outside the
+repository. The authenticated Linux app uses a separate [desktop window and
+vault](019-linux-desktop.md) with the same Union identity.
 
 ## Authenticated cash planning — implemented October 2, 2026
 
@@ -117,4 +128,4 @@ The [M2 release guide](../releases/2026-10-02-m2-everyday-cash-review.md) and [d
 
 M3 extends the same authenticated cash surface with **Business review**: receivables/bills, partial settlement and credits, thirteen calendar weeks with daily lows, and immutable saved-forecast review. M4.1–M4.2 adds a scoped **Settings → LINE finance** destination chooser: owned THB workspace/account, explicit confirmation, stale-draft explanation and truthful setup/delivery status. Existing public pages and global tokens remain intact; no renewed art direction or light-theme selection occurred.
 
-The [execution evidence](../validation/2026-10-02-all-m/README.md) and [completion audit](../validation/2026-10-02-all-m/completion-audit.md) identify exact local tests, browser sizes, migration/restore proof and source manifests. These establish observed implementation, not independent owner comprehension, real LINE delivery or deployment. Retrieve [cash integration checks](/home/santapong/.codex/skills/aegis-design-spec/references/cash-integration.md) for the verified recovery procedure.
+The [execution evidence](../validation/2026-10-02-all-m/README.md) and [completion audit](../validation/2026-10-02-all-m/completion-audit.md) identify exact local tests, browser sizes, migration/restore proof and source manifests. These establish observed implementation, not independent owner comprehension, real LINE delivery or deployment. See the [migration and restore record](../validation/2026-10-02-all-m/README.md) for the cash integration checks.

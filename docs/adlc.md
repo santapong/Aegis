@@ -132,6 +132,20 @@ deterministically.
 | **Gate** | **CI green** (pytest SQLite×Postgres×py3.11/12 + Trivy SARIF + GHCR multi-arch build) and every acceptance criterion checked in the PR body. |
 | **Artifact** | Merged PR, `CHANGELOG` entry, optionally a version tag → GHCR images. |
 
+#### Desktop releases
+
+The Ubuntu installer has an independent version. Review the exact package
+digest, build revision, direct upgrade, backup restore and desktop entry.
+Keep the application profile outside the release kit. Record the tested
+predecessor and any missing acceptance platform in the release notes.
+
+The desktop tag format is `desktop-v0.1.0-6` for Debian version `0.1.0-6`.
+It intentionally falls outside the server release workflow. The container
+build and publication steps above apply to server releases. A desktop tag
+does not authorize a `main` deployment or migration. An annotated tag,
+a downloadable installer and a GitHub Release page are distinct artifacts.
+See [the desktop release record](releases/desktop-v0.1.0-6/README.md).
+
 ### 7 · Improve
 
 | | |
