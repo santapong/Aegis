@@ -334,6 +334,17 @@ def _redact(text: str) -> str:
     return _SECRET_PATTERN.sub(lambda m: f"{m.group(0)[:6]}…REDACTED", text)
 
 
+def provider_failure_message(exc: Exception) -> str:
+    """Return only known diagnostics. SDK errors can echo prompts or opaque keys."""
+    if "connection refused" in str(exc).lower():
+        return "Provider connection refused. Check the configured endpoint."
+    if getattr(exc, "status_code", None) == 429:
+        return "Provider request limit reached. Check your quota or try again later."
+    if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+        return "The provider did not respond in time. Try again later."
+    return "Provider request failed. Check the endpoint and credentials. Details REDACTED."
+
+
 def _extract_anthropic_tool_input(response, tool_name: str) -> dict | None:
     for block in response.content:
         if block.type == "tool_use" and block.name == tool_name:
@@ -928,7 +939,7 @@ class AIEngine:
                 )
                 return _extract_anthropic_tool_input(response, tool["name"])
             except Exception as e:
-                logger.warning("anthropic tool call failed: {}", _redact(str(e)))
+                logger.warning("anthropic tool call failed: {}", provider_failure_message(e))
                 return None
 
         # OpenAI & OpenAI-compatible providers — function calling
@@ -979,7 +990,7 @@ class AIEngine:
                     return args if isinstance(args, dict) else json.loads(args)
             return None
         except Exception as e:
-            logger.warning("{} tool call failed: {}", self.provider, _redact(str(e)))
+            logger.warning("{} tool call failed: {}", self.provider, provider_failure_message(e))
             return None
 
     def _gather_context(self, days: int = 90) -> dict:
@@ -1300,7 +1311,7 @@ Please forecast my finances for the next {months_ahead} months."""
             content = getattr(choice.message, "content", None)
             return _extract_json_object(content)
         except Exception as e:
-            logger.warning("{} json view fallback failed: {}", self.provider, _redact(str(e)))
+            logger.warning("{} json view fallback failed: {}", self.provider, provider_failure_message(e))
             return None
 
     def generate_view_config(

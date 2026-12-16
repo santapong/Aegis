@@ -1,4 +1,5 @@
 """Bind each model destination to operator configuration, never to request credentials."""
+
 from urllib.parse import urlsplit
 
 from ..config import get_settings
@@ -15,7 +16,8 @@ def _url(value: str) -> str:
             parts.scheme in ("http", "https")
             and bool(parts.hostname)
             and parts.username is None
-            and not parts.query and not parts.fragment
+            and not parts.query
+            and not parts.fragment
             and not any(c.isspace() or c in "\\?#" or ord(c) < 32 for c in result)
             and parts.port != 0
         )

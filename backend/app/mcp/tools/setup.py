@@ -205,6 +205,13 @@ async def update_preferences(args: dict[str, Any]) -> str:
         return json.dumps(_serialize_preferences(prefs))
 
 
+def _owned_reference(db: Session, user_id: str, model, identity: str | None, label: str):
+    if identity is not None and not db.query(model.id).filter_by(
+        id=identity, user_id=user_id
+    ).first():
+        raise ValueError(f"{label} {identity} not found")
+
+
 async def bulk_setup_workspace(args: dict[str, Any]) -> str:
     """Validate and atomically provision preferences, budgets, goals, debts, plans, and views."""
     dry_run_raw = args.get("dry_run", False)
@@ -237,10 +244,14 @@ async def bulk_setup_workspace(args: dict[str, Any]) -> str:
     user_id = resolve_user_id()
 
     if dry_run:
-        if prefs_updates and prefs_updates.get("ai_base_url"):
-            with session_scope() as db:
+        with session_scope() as db:
+            if prefs_updates:
                 prior = db.query(UserPreferences.ai_provider).filter_by(user_id=user_id).scalar()
-                validate_preference_change(prefs_updates, prior)
+                validate_preference_change(dict(prefs_updates), prior)
+            for budget in budgets:
+                _owned_reference(db, user_id, Trip, budget.trip_id, "Trip")
+            for plan in plans:
+                _owned_reference(db, user_id, Plan, plan.parent_id, "Parent plan")
         return json.dumps(
             {
                 "dry_run": True,
@@ -273,16 +284,7 @@ async def bulk_setup_workspace(args: dict[str, Any]) -> str:
 
             budget_ids: list[str] = []
             for b_payload in budgets:
-                if b_payload.trip_id:
-                    owned = (
-                        db.query(Trip.id)
-                        .filter(
-                            Trip.id == b_payload.trip_id, Trip.user_id == user_id
-                        )
-                        .first()
-                    )
-                    if not owned:
-                        raise ValueError(f"Trip {b_payload.trip_id} not found")
+                _owned_reference(db, user_id, Trip, b_payload.trip_id, "Trip")
                 row = Budget(**b_payload.model_dump(), user_id=user_id)
                 db.add(row)
                 db.flush()
@@ -304,18 +306,7 @@ async def bulk_setup_workspace(args: dict[str, Any]) -> str:
 
             plan_ids: list[str] = []
             for p_payload in plans:
-                if p_payload.parent_id:
-                    parent_owned = (
-                        db.query(Plan.id)
-                        .filter(
-                            Plan.id == p_payload.parent_id, Plan.user_id == user_id
-                        )
-                        .first()
-                    )
-                    if not parent_owned:
-                        raise ValueError(
-                            f"Parent plan {p_payload.parent_id} not found"
-                        )
+                _owned_reference(db, user_id, Plan, p_payload.parent_id, "Parent plan")
                 row = Plan(**p_payload.model_dump(), user_id=user_id)
                 db.add(row)
                 db.flush()

@@ -11,8 +11,8 @@ from ..auth import get_current_user
 from ..database import get_db
 from ..models.user import User
 from ..models.user_preferences import UserPreferences
-from ..services.ai_endpoints import validate_preference_change
 from ..schemas.user_preferences import UserPreferencesResponse, UserPreferencesUpdate
+from ..services.ai_endpoints import validate_preference_change
 
 router = APIRouter(prefix="/api/preferences", tags=["preferences"])
 

@@ -559,6 +559,13 @@ def test_bulk_setup_workspace_dry_run_atomic_and_rollback(mcp_v2_env):
             }
         ],
     }
+    with pytest.raises(ValueError, match="Trip"):
+        _run(bulk_setup_workspace({
+            **payload, "dry_run": True,
+            "budgets": [{**payload["budgets"][0], "trip_id": "missing-trip"}],
+        }))
+    with pytest.raises(ValueError, match="Parent plan"):
+        _run(bulk_setup_workspace({"dry_run": True, **mid_fail_payload}))
     with pytest.raises(ValueError, match="Parent plan"):
         _run(bulk_setup_workspace({"dry_run": False, **mid_fail_payload}))
 

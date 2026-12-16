@@ -35,6 +35,7 @@ from .ai_engine import (
     _redact,
     _swapped_token_kwarg,
     _token_limit_kwarg,
+    provider_failure_message,
 )
 from .finance_reads import cutover_active, financial_today, lock_legacy_owner
 from .money_activity import Activity, month_plan_totals, order_movements
@@ -1308,8 +1309,18 @@ def _format_provider_error(exc: Exception, provider: str, model: str) -> str:
         return _redact(
             f"Authentication failed for {provider}. Check your API key in Settings."
         )
-    clean = msg or raw
-    return _redact(clean)
+    return provider_failure_message(exc)
+
+
+def _unsupported_tools(exc: Exception) -> bool:
+    """Only an explicit tool incompatibility warrants sending fallback context."""
+    if _is_fatal_provider_error(exc):
+        return False
+    code, msg, raw = _extract_provider_error_details(exc)
+    text = f"{code or ''} {msg or raw}".lower()
+    return ("tool" in text or "function calling" in text) and any(
+        reason in text for reason in ("not supported", "does not support", "unsupported", "not available")
+    )
 
 
 def _run_anthropic_loop(
@@ -1332,7 +1343,7 @@ def _run_anthropic_loop(
                 tools=AGENT_TOOLS,
             )
         except Exception as exc:
-            logger.warning("anthropic agent chat failed: {}", _redact(str(exc)))
+            logger.warning("anthropic agent chat failed: {}", provider_failure_message(exc))
             raise HTTPException(
                 status_code=502,
                 detail={
@@ -1467,13 +1478,13 @@ def _run_openai_loop(
                 engine, messages, tools=openai_tools, max_tokens=2048
             )
         except Exception as exc:
-            if round_idx == 0 and not _is_fatal_provider_error(exc):
+            if round_idx == 0 and _unsupported_tools(exc):
                 # Graceful fallback when the model/endpoint does not support tool calling:
                 # pre-fetch live 90d summary + views and inject as context without tools.
                 logger.warning(
                     "{} tool-enabled chat failed on first round ({}); falling back to context injection",
                     engine.provider,
-                    _redact(str(exc)),
+                    provider_failure_message(exc),
                 )
                 summary = _execute_agent_tool(
                     engine, "get_financial_summary", {"days": 90}, traces, proposals
@@ -1502,7 +1513,7 @@ def _run_openai_loop(
                     logger.warning(
                         "{} chat fallback failed: {}",
                         engine.provider,
-                        _redact(str(fb_exc)),
+                        provider_failure_message(fb_exc),
                     )
                     raise HTTPException(
                         status_code=502,
@@ -1523,7 +1534,7 @@ def _run_openai_loop(
                 fb_msg = fb_resp.choices[0].message
                 return str(getattr(fb_msg, "content", None) or "").strip()
 
-            logger.warning("{} agent chat failed: {}", engine.provider, _redact(str(exc)))
+            logger.warning("{} agent chat failed: {}", engine.provider, provider_failure_message(exc))
             raise HTTPException(
                 status_code=502,
                 detail={

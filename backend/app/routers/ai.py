@@ -5,18 +5,23 @@ from datetime import datetime, timedelta
 import yaml
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from loguru import logger
-from sqlalchemy import case, func as sa_func
+from sqlalchemy import case
+from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session
 
+from ..auth import get_current_user
 from ..cache import get_cache, user_scope
 from ..config import SUPPORTED_AI_PROVIDERS, get_settings
 from ..database import get_db
-from ..models.transaction import Transaction, TransactionType
 from ..models.ai_recommendation import AIRecommendation
 from ..models.ai_usage import AIUsage
+from ..models.transaction import Transaction, TransactionType
 from ..models.user import User
-from ..models.user_preferences import UserPreferences
 from ..schemas.ai import (
+    AgentApplyActionRequest,
+    AgentApplyActionResponse,
+    AgentChatRequest,
+    AgentChatResponse,
     AIAnalyzeRequest,
     AIForecastRequest,
     AIForecastResponse,
@@ -24,10 +29,6 @@ from ..schemas.ai import (
     AIRecommendationResponse,
     AIUsageModelRow,
     AIUsageResponse,
-    AgentApplyActionRequest,
-    AgentApplyActionResponse,
-    AgentChatRequest,
-    AgentChatResponse,
     GenerateViewRequest,
     GenerateViewResponse,
     InsightItem,
@@ -35,20 +36,19 @@ from ..schemas.ai import (
 )
 from ..schemas.money_view import MoneyViewConfig
 from ..services.ai_agent import apply_proposed_action, run_agent_chat
-from ..services.ai_pricing import PRICES_AS_OF, estimate_cost
-from ..services.finance_reads import financial_today, cutover_active, report
 from ..services.ai_engine import (
     AIEngine,
     _default_base_url_for,
     _env_api_key_for,
     _lookup_user_ai_prefs,
-    _redact,
     configured_provider_and_model,
     list_provider_models,
+    provider_failure_message,
     resolve_user_ai_runtime,
     usable_models,
 )
-from ..auth import get_current_user
+from ..services.ai_pricing import PRICES_AS_OF, estimate_cost
+from ..services.finance_reads import cutover_active, financial_today, report
 
 _settings = get_settings()
 
@@ -202,7 +202,8 @@ def list_models(
         )
         models = [m["id"] for m in catalog]
     except Exception as e:
-        logger.warning("model list fetch failed for {}: {}", eff_provider, _redact(str(e)))
+        message = provider_failure_message(e)
+        logger.warning("model list fetch failed for {}: {}", eff_provider, message)
         return AIModelsResponse(
             provider=eff_provider,
             current=current,
@@ -210,7 +211,7 @@ def list_models(
             override=override,
             models=[current] if current else [],
             stale=True,
-            error=_redact(str(e)),
+            error=message,
             base_url=resolved_base_url,
             configured=configured,
             supported_providers=list(SUPPORTED_AI_PROVIDERS),
@@ -266,14 +267,14 @@ def ai_usage(
     # Reuses the same cached catalog the picker renders from; a failure here
     # only costs price *precision*, so it degrades to the static table rather
     # than failing the endpoint.
-    eff_provider, _, resolved_key, resolved_url = resolve_user_ai_runtime(db, current_user.id)
     live_prices: dict[str, tuple[float, float]] = {}
     try:
+        eff_provider, _, resolved_key, resolved_url = resolve_user_ai_runtime(db, current_user.id)
         for m in _fetch_user_models_catalog(eff_provider, resolved_key, resolved_url):
             if m["prompt_price"] is not None and m["completion_price"] is not None:
                 live_prices[m["id"]] = (m["prompt_price"], m["completion_price"])
     except Exception as e:  # pragma: no cover - defensive
-        logger.warning("live price lookup failed, using static table: {}", e)
+        logger.warning("live price lookup failed, using static table: {}", provider_failure_message(e))
 
     by_model: list[AIUsageModelRow] = []
     missing: list[str] = []
