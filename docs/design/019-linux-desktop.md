@@ -55,9 +55,10 @@ passphrase or damaged backup, and retains a recovery copy on replacement.
 Back up before installing an update. If reopening yields different records,
 stop entering data and keep both copies for comparison.
 
-The desktop branch does not authorize a cloud schema change. The inherited
-release script still pins an earlier revision. Validate that release path
-separately before deploying the web stack.
+The [cloud schema check](../deployment/vercel.md#step-3--database-preparation-and-upgrades)
+uses the same reviewed revision. A desktop install has no authority to
+migrate the server database. Cloud upgrades require a separate release
+decision and an explicit target.
 
 ## Review cases
 

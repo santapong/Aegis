@@ -65,30 +65,35 @@ Same as [vercel-render.md Step 1](./vercel-render.md#step-1--provision-postgres-
 
    Do **not** set `BACKEND_INTERNAL_URL`. Leaving it unset tells `next.config.ts` to skip the `/api/*` rewrite — Vercel's experimentalServices routing takes over.
 
-5. Click **Deploy**. First build takes ~3-5 minutes (frontend + backend both build).
+5. Complete the database checks below before starting a production build.
 
-## Step 3 — First-time DB migration
+## Step 3 — Database preparation and upgrades
 
-Vercel's serverless runtime can't run a one-shot migration script during deploy (that's a Render/Docker convenience). Two options:
+The backend build in [vercel.json](../../vercel.json) invokes
+[the release script](../../backend/scripts/release_schema.py). The script
+requires an existing PostgreSQL migration history. For a new, empty database,
+provision an authorized connection to that empty database first. From the
+reviewed backend checkout, run `alembic upgrade c20261214001` once to
+initialize it before the first production build.
 
-**Option A — local migration (recommended)**
+For an **existing** database, the normal production build checks the revision
+in a read-only transaction. It stops if an upgrade is needed. Preview builds
+skip database work and reject a migration request.
 
-```sh
-# From your dev machine, point at the Neon DB:
-export DATABASE_URL='postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require'
-cd backend
-alembic upgrade head
-```
+An approved production upgrade must target the exact reviewed revision.
+For this version the one-build setting is
+`AEGIS_RELEASE_SCHEMA_TARGET=c20261214001`. Leave it unset on subsequent
+builds. The previous release value `a1022lf00001` cannot authorize this
+upgrade. The release script also checks that the migration directory has
+exactly one head and that it matches the pin.
 
-You run this once at first deploy, then again whenever a migration ships. Bookmark the command.
-
-**Option B — Neon CLI**
-
-```sh
-neon connection-string --pooled --db neondb | xargs -I{} env DATABASE_URL={} alembic upgrade head
-```
-
-Same shape, no PSQL credentials in shell history.
+Before changing that pin for another release, review the intervening
+migrations and run [the release tests](../../backend/tests/test_release_schema.py)
+on a disposable PostgreSQL database. The test fixture resets its own schema.
+During an upgrade, lock contention or a failed preservation check stops the
+transaction. If existing views have multiple defaults for an owner, resolve
+that conflict before retrying. The migration never chooses a default on the
+owner’s behalf.
 
 ## Step 4 — Smoke test
 
@@ -134,7 +139,7 @@ Same as [vercel-render.md Step 5](./vercel-render.md#step-5--custom-domain-optio
 | **AI calls > 30 s** | ✅ Works | ❌ Times out on Hobby; works on Pro |
 | **Cookie auth** | Works (same-origin via rewrite) | Works (same-origin natively) |
 | **Cold start** | ~30 s on Render Free / instant on Starter | ~3-8 s Python cold start, every idle period |
-| **Migration step** | Auto (entrypoint runs alembic) | Manual (local `alembic upgrade head`) |
+| **Migration step** | Auto (entrypoint runs alembic) | Read-only revision check, explicit target for upgrades |
 | **Monthly cost** | $7 (Render) + Neon | $0 (Vercel Hobby) — or $20/user (Pro) |
 | **Operational complexity** | 3 services (Vercel + Render + Neon) | 2 services (Vercel + Neon) |
 

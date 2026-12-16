@@ -1,9 +1,9 @@
 """Explicit production-build schema gate. Never exports connection values."""
 import json
 import os
-from pathlib import Path
 import signal
 import sys
+from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
@@ -13,7 +13,9 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 BACKEND = Path(__file__).resolve().parents[1]
-HEAD = "a1022lf00001"
+# An explicit release decision. Never authorize a new migration just because
+# it happens to be the latest file in the deployment.
+HEAD = "c20261214001"
 LOCK = 285910351501
 LEGACY = ("users", "transactions", "budgets", "trips")
 
@@ -43,7 +45,12 @@ def revision(connection):
 def snapshots(connection):
     quote = connection.dialect.identifier_preparer.quote
     values = {}
-    for table in LEGACY:
+    # The v2 migrations extend preferences and index saved views. Older
+    # predecessors may not have these tables yet. Check all existing columns
+    # on the same transaction as the original financial records.
+    inspector = inspect(connection)
+    extra = tuple(name for name in ("user_preferences", "money_views") if inspector.has_table(name))
+    for table in LEGACY + extra:
         size = connection.execute(text("SELECT pg_total_relation_size(to_regclass(:table))"), {"table": table}).scalar_one()
         if size is None or size > 32 * 1024**2:
             raise RuntimeError("Legacy data size needs a separate migration plan")
@@ -51,7 +58,7 @@ def snapshots(connection):
         count = connection.exec_driver_sql("SELECT count(*) FROM " + quote(table)).scalar_one()
         if count > 100000:
             raise RuntimeError("Legacy row count needs a separate migration plan")
-        columns = [column["name"] for column in inspect(connection).get_columns(table)]
+        columns = [column["name"] for column in inspector.get_columns(table)]
         values[table] = (columns, checksum(connection, table, columns))
     return values
 
@@ -92,12 +99,12 @@ def main():
     options = {"connect_timeout": 5}
     if url.host not in {"127.0.0.1", "localhost"}:
         options["sslmode"] = ssl
-    engine = create_engine(url, poolclass=NullPool, connect_args=options)
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
     script = ScriptDirectory.from_config(config)
-    if script.get_current_head() != HEAD:
+    if script.get_heads() != [HEAD]:
         raise RuntimeError("Release script and migration head differ")
+    engine = create_engine(url, poolclass=NullPool, connect_args=options)
     try:
         with engine.begin() as connection:
             if not target:
@@ -135,7 +142,8 @@ if __name__ == "__main__":
     try:
         result = main()
         print("AEGIS_RELEASE_SCHEMA " + json.dumps(result), flush=True)
-    except Exception as error:
+    # The outer CLI boundary must redact even unexpected connection and DDL errors.
+    except Exception as error:  # noqa: BLE001
         print("AEGIS_RELEASE_SCHEMA " + json.dumps({"status": "blocked", "error_type": type(error).__name__, "details_redacted": True}), flush=True)
         sys.exit(2)
     finally:

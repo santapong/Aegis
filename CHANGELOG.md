@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Updated the PostgreSQL release check to the reviewed migration
+  `c20261214001`. It still requires an explicit target for an upgrade, rejects
+  stale targets, and now verifies existing preferences and money views
+  alongside financial records. Added coverage for release drift, conflicting
+  default views and transactional rollback.
 - Added [Aegis Desktop](desktop/README.md), a local Ubuntu 24.04 amd64 package
   with an encrypted personal vault, native backup and restore, bundled React
   screens, offline cash planning, validated CSV import and currency-aware PDF
