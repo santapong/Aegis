@@ -2,7 +2,10 @@
 confirmation-gated write proposals across all 8 AI providers."""
 from __future__ import annotations
 
+import hmac
 import json
+import math
+import time
 import re
 import uuid
 from collections import defaultdict
@@ -17,6 +20,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..cache import invalidate_user_all
+from ..config import get_settings
 from ..models.budget import Budget
 from ..models.debt import Debt
 from ..models.investment import Investment
@@ -33,7 +37,8 @@ from .ai_engine import (
     _swapped_token_kwarg,
     _token_limit_kwarg,
 )
-from .finance_reads import financial_today
+from .finance_reads import financial_today, lock_legacy_owner
+from .money_ledger import _replay, _save, digest
 from .view_engine import upsert_view
 
 _MAX_TOOL_ROUNDS = 5
@@ -1104,7 +1109,7 @@ def _propose_create_budget(
         amount = float(args.get("amount"))
     except (TypeError, ValueError):
         return {"error": "amount must be a positive number"}
-    if not name or not category or amount <= 0:
+    if not name or not category or not math.isfinite(amount) or round(amount, 2) <= 0:
         return {"error": "name, category, and positive amount are required"}
 
     today = financial_today(engine.db, engine.user_id)
@@ -1156,7 +1161,7 @@ def _propose_create_goal(
         current = float(args.get("current_amount") or 0)
     except (TypeError, ValueError):
         return {"error": "current_amount must be a number"}
-    if not name or target <= 0 or current < 0:
+    if not name or not math.isfinite(target) or not math.isfinite(current) or round(target, 2) <= 0 or current < 0:
         return {"error": "name, positive target_amount, and non-negative current_amount are required"}
 
     try:
@@ -1200,7 +1205,7 @@ def _propose_create_plan(
         amount = float(args.get("amount"))
     except (TypeError, ValueError):
         return {"error": "amount must be a non-negative number"}
-    if amount < 0:
+    if not math.isfinite(amount) or amount < 0:
         return {"error": "amount must be >= 0"}
 
     today = financial_today(engine.db, engine.user_id)
@@ -1757,6 +1762,11 @@ def run_agent_chat(
             engine, system_prompt, chat_messages, traces, proposals, warnings
         )
 
+    # Sign only the validated proposal returned to the owner. The model
+    # never receives the proof in tool results or conversation history.
+    for action in proposals:
+        seal_proposal(engine.user_id, action)
+
     return {
         "reply": reply,
         "provider": engine.provider,
@@ -1772,7 +1782,74 @@ def run_agent_chat(
 # ---------------------------------------------------------------------------
 
 
+_APPLY_SCOPE = "ai:apply:v1"
+
+
+def _wire_numbers(value):
+    # Browser JSON round trips serialize 100.0 as 100. Sign the same value
+    # on both sides, without accepting a change of type to a numeric string.
+    if isinstance(value, dict):
+        return {k: _wire_numbers(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_wire_numbers(v) for v in value]
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise HTTPException(422, "Expected a finite number.")
+        if value.is_integer():
+            return int(value)
+    return value
+
+
+def _proof(owner, action_type, fields, identity, expires):
+    message = digest([_APPLY_SCOPE, owner, action_type, fields, identity, expires])
+    return hmac.digest(get_settings().jwt_secret_key.encode(), message.encode(), "sha256").hex()
+
+
+def seal_proposal(owner: str, proposal: dict) -> None:
+    """Keep the proof inside payload for existing clients that forward it unchanged."""
+    if not owner:
+        raise HTTPException(401, "Sign in before confirming a proposal.")
+    expires = int(time.time()) + 1800
+    identity = proposal["id"]
+    fields = _wire_numbers(proposal["payload"])
+    signature = _proof(owner, proposal["action_type"], fields, identity, expires)
+    proposal["payload"] = {**fields, "_confirmation": f"{identity}.{expires}.{signature}"}
+
+
 def apply_proposed_action(
+    db: Session, user_id: str, action_type: str, payload: dict[str, Any],
+) -> dict[str, Any]:
+    """Validate owner and immutable contents, then atomically record the result once."""
+    fields = _wire_numbers(payload)
+    proof = fields.pop("_confirmation", None) if isinstance(fields, dict) else None
+    if not isinstance(proof, str) or not re.fullmatch(
+        r"[a-f0-9-]{36}\.[0-9]{1,12}\.[a-f0-9]{64}", proof
+    ):
+        raise HTTPException(422, "Request a new proposal before confirming.")
+    identity, timestamp, signature = proof.split(".")
+    expected = _proof(user_id, action_type, fields, identity, int(timestamp))
+    if not hmac.compare_digest(signature, expected):
+        raise HTTPException(409, "The proposal no longer matches. Request a new one.")
+    body = {"action_type": action_type, "fields": fields}
+    try:
+        lock_legacy_owner(db, user_id)
+        receipt = _replay(db, user_id, _APPLY_SCOPE, identity, body)
+        if receipt is not None:
+            db.rollback()  # release the owner lock without a second write
+            return receipt
+        if int(timestamp) <= time.time():
+            raise HTTPException(409, "This proposal has expired. Request a new one.")
+        result = _create_resource(db, user_id, action_type, fields)
+        _save(db, user_id, _APPLY_SCOPE, identity, body, result)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    invalidate_user_all(user_id)
+    return result
+
+
+def _create_resource(
     db: Session,
     user_id: str,
     action_type: str,
@@ -1813,8 +1890,9 @@ def apply_proposed_action(
             config=cfg,
             description=description,
             is_default=bool(payload.get("is_default", False)),
+            create_only=True,
+            commit=False,
         )
-        invalidate_user_all(user_id)
         return {
             "status": "applied",
             "action_type": "create_view",
@@ -1831,7 +1909,7 @@ def apply_proposed_action(
             amount = float(payload.get("amount"))
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail="Invalid budget amount") from exc
-        if not name or not category or amount <= 0:
+        if not name or not category or not math.isfinite(amount) or round(amount, 2) <= 0:
             raise HTTPException(
                 status_code=422,
                 detail="create_budget requires name, category, and positive amount",
@@ -1856,9 +1934,7 @@ def apply_proposed_action(
             period_end=p_end,
         )
         db.add(budget)
-        db.commit()
-        db.refresh(budget)
-        invalidate_user_all(user_id)
+        db.flush()
         return {
             "status": "applied",
             "action_type": "create_budget",
@@ -1875,7 +1951,7 @@ def apply_proposed_action(
             current = float(payload.get("current_amount") or 0)
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail="Invalid goal amounts") from exc
-        if not name or target <= 0 or current < 0:
+        if not name or not math.isfinite(target) or not math.isfinite(current) or round(target, 2) <= 0 or current < 0:
             raise HTTPException(
                 status_code=422,
                 detail="create_goal requires name, positive target_amount, and non-negative current_amount",
@@ -1894,9 +1970,7 @@ def apply_proposed_action(
             category=category,
         )
         db.add(goal)
-        db.commit()
-        db.refresh(goal)
-        invalidate_user_all(user_id)
+        db.flush()
         return {
             "status": "applied",
             "action_type": "create_goal",
@@ -1918,7 +1992,7 @@ def apply_proposed_action(
             amount = float(payload.get("amount"))
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail="Invalid plan amount") from exc
-        if amount < 0:
+        if not math.isfinite(amount) or amount < 0:
             raise HTTPException(status_code=422, detail="plan amount must be >= 0")
         today = financial_today(db, user_id)
         try:
@@ -1949,9 +2023,7 @@ def apply_proposed_action(
             priority=Priority(prio_raw),
         )
         db.add(plan)
-        db.commit()
-        db.refresh(plan)
-        invalidate_user_all(user_id)
+        db.flush()
         return {
             "status": "applied",
             "action_type": "create_plan",

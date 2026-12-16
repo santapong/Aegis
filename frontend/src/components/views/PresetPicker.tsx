@@ -53,10 +53,10 @@ export function PresetPicker({
   const handleApply = async (preset: ViewPresetResponse) => {
     setApplyingId(preset.id);
     try {
-      const applied = await viewsAPI.applyPreset(
-        preset.id,
-        setAsDefault ? { set_default: true } : undefined,
-      );
+      const taken = new Set(views.map((view) => view.slug));
+      let slug = preset.slug;
+      for (let n = 2; taken.has(slug); n++) slug = preset.slug + "-" + n;
+      const applied = await viewsAPI.applyPreset(preset.id, { slug, set_default: setAsDefault });
       toast.success(`Applied preset "${applied.title}"`);
       onApplied(applied);
       onClose();

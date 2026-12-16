@@ -239,6 +239,7 @@ async def apply_view_preset(args: dict[str, Any]) -> str:
             config=cfg,
             description=preset.get("description"),
             is_default=set_default,
+            create_only=True,
         )
         db.commit()
         db.refresh(view)

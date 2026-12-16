@@ -27,6 +27,7 @@ function matchesPrefix(pathname: string, prefixes: string[]): boolean {
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const owner = useAuthStore((s) => s.user?.id);
   const pathname = usePathname();
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
@@ -81,7 +82,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div key={owner} className="flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex flex-1 flex-col min-w-0">
         <main

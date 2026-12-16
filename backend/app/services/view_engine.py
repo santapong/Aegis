@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import yaml
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import case, false as sa_false, func as sa_func
 from sqlalchemy.exc import IntegrityError
@@ -30,7 +31,7 @@ from ..schemas.money_view import (
     WidgetConfig,
     WidgetQuery,
 )
-from .finance_reads import financial_today
+from .finance_reads import financial_today, lock_legacy_owner
 from .view_presets import default_overview_config, get_preset
 
 _CURRENCY_SYMBOLS: dict[str, str] = {
@@ -185,10 +186,23 @@ def upsert_view(
     config: MoneyViewConfig | dict[str, Any],
     description: str | None = None,
     is_default: bool = False,
+    *,
+    create_only: bool = False,
+    commit: bool = True,
 ) -> MoneyView:
-    """Create or update a MoneyView for (user_id, slug), preserving single-default invariant."""
+    """Explicit edits may update a slug. New views must never destroy a saved one."""
     validated = MoneyViewConfig.model_validate(config)
     normalized_json = validated.model_dump(mode="json")
+
+    if create_only:
+        lock_legacy_owner(db, user_id)
+    view = (
+        db.query(MoneyView)
+        .filter(MoneyView.user_id == user_id, MoneyView.slug == slug)
+        .first()
+    )
+    if view is not None and create_only:
+        raise HTTPException(409, "That view ID is in use. Choose a different ID or edit the saved view.")
 
     if is_default:
         (
@@ -201,11 +215,6 @@ def upsert_view(
             .update({"is_default": False}, synchronize_session=False)
         )
 
-    view = (
-        db.query(MoneyView)
-        .filter(MoneyView.user_id == user_id, MoneyView.slug == slug)
-        .first()
-    )
     if view is None:
         view = MoneyView(
             user_id=user_id,
@@ -225,8 +234,14 @@ def upsert_view(
         view.config_json = normalized_json
         view.updated_at = datetime.utcnow()
 
-    db.commit()
-    db.refresh(view)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "A saved view changed. Reload and choose a unique ID.") from exc
+    if commit:
+        db.commit()
+        db.refresh(view)
     return view
 
 

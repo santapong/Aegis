@@ -430,6 +430,10 @@ export function AIPanel() {
   const handleSendChat = async (promptOverride?: string) => {
     const text = (promptOverride ?? chatInput).trim();
     if (!text || chatLoading) return;
+    if (text.length > 8000) {
+      toast.error("Please shorten your message to 8,000 characters.");
+      return;
+    }
 
     const userMsg: ChatMessageItem = {
       id: makeId("user"),
@@ -443,9 +447,10 @@ export function AIPanel() {
     setChatLoading(true);
 
     try {
-      const payloadMessages: AgentChatMessage[] = nextHistory.map((m) => ({
+      // Keep the UI transcript while bounding the request to complete recent turns.
+      const payloadMessages: AgentChatMessage[] = nextHistory.slice(-29).map((m) => ({
         role: m.role,
-        content: m.content,
+        content: m.content.slice(0, 8000),
       }));
       const res = await aiAPI.chat({
         messages: payloadMessages,

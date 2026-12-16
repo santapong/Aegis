@@ -138,18 +138,9 @@ def apply_view_preset(
             },
         )
 
-    existing = (
-        db.query(MoneyView)
-        .filter(MoneyView.user_id == current_user.id, MoneyView.slug == effective_slug)
-        .first()
+    effective_default = (
+        body.set_default if body is not None and body.set_default is not None else set_default
     )
-    if body is not None and body.set_default is not None:
-        effective_default = body.set_default
-    elif set_default:
-        effective_default = True
-    else:
-        effective_default = existing.is_default if existing is not None else False
-
     view = upsert_view(
         db=db,
         user_id=current_user.id,
@@ -158,6 +149,7 @@ def apply_view_preset(
         config=preset["config"],
         description=preset["description"],
         is_default=effective_default,
+        create_only=True,
     )
     return serialize_view_response(view)
 
@@ -186,59 +178,21 @@ def validate_view(
 
 
 @router.post("/import", response_model=MoneyViewResponse, status_code=201)
-def import_view(
-    req: MoneyViewCreateRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    cfg = _resolve_config_from_request(req)
-    existing = (
-        db.query(MoneyView)
-        .filter(MoneyView.user_id == current_user.id, MoneyView.slug == req.slug)
-        .first()
-    )
-    is_default = (
-        req.is_default
-        if req.is_default is not None
-        else (existing.is_default if existing is not None else False)
-    )
-    view = upsert_view(
-        db=db,
-        user_id=current_user.id,
-        slug=req.slug,
-        title=req.title,
-        config=cfg,
-        description=req.description,
-        is_default=is_default,
-    )
-    return serialize_view_response(view)
-
-
 @router.post("", response_model=MoneyViewResponse, status_code=201)
 def create_view(
     req: MoneyViewCreateRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    cfg = _resolve_config_from_request(req)
-    existing = (
-        db.query(MoneyView)
-        .filter(MoneyView.user_id == current_user.id, MoneyView.slug == req.slug)
-        .first()
-    )
-    is_default = (
-        req.is_default
-        if req.is_default is not None
-        else (existing.is_default if existing is not None else False)
-    )
     view = upsert_view(
         db=db,
         user_id=current_user.id,
         slug=req.slug,
         title=req.title,
-        config=cfg,
+        config=_resolve_config_from_request(req),
         description=req.description,
-        is_default=is_default,
+        is_default=bool(req.is_default),
+        create_only=True,
     )
     return serialize_view_response(view)
 
